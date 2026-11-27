@@ -1,3 +1,4 @@
+#include <functional>
 // The library window's models: the track list (paging, sorting, searching,
 // selection), the tree (nodes and their scopes) and the controller (scans
 // on a worker thread, handing tracks to the player). Every database lives in
@@ -927,6 +928,51 @@ class AdvancedPartsTests : public QObject {
     }
 
 private slots:
+    void artistNamesOpenTheArtistPage() {
+        QTemporaryDir dir;
+        {
+            Library library(dir.filePath("library.db"));
+            QVERIFY(library.open());
+            fill(library, dir.path(), 50);
+        }
+        startInAdvancedMode(dir);
+        Window w(dir);
+        QVERIFY(w.load());
+        QTRY_VERIFY(w.library.ready());
+        QTRY_VERIFY(w.find("trackTable"));
+
+        // The track list's Artist column: a click on the name itself.
+        auto spanFor = [&](const QString &artist) -> QQuickItem * {
+            QQuickItem *found = nullptr;
+            std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
+                if (found)
+                    return;
+                if (QString(item->metaObject()->className()).startsWith("ArtistSpan") && item->isVisible() &&
+                    item->property("artist").toString() == artist && item->width() > 0)
+                    found = item;
+                for (QQuickItem *child : item->childItems())
+                    walk(child);
+            };
+            walk(w.window->contentItem());
+            return found;
+        };
+        QQuickItem *span = nullptr;
+        QTRY_VERIFY((span = spanFor("Artist 0")) != nullptr);
+        const QPoint at = span->mapToScene(QPointF(span->width() / 2, span->height() / 2)).toPoint();
+        QTest::mouseClick(w.window, Qt::LeftButton, {}, at);
+        QTRY_COMPARE(w.library.currentKind(), QString("browse"));
+        QTRY_COMPARE(w.find("browsePageTitle")->property("text").toString(), QString("Artist 0"));
+
+        // A name the library doesn't have says so and stays put.
+        QSignalSpy toast(&w.library, &LibraryController::toast);
+        QVERIFY(!w.library.browse()->openArtist("Nobody Here"));
+        QCOMPARE(toast.count(), 1);
+        // A joined credit opens the first name the library knows.
+        QCOMPARE(w.library.browse()->artistKey("Artist 3; Somebody Else"), QString("Artist 3"));
+        QCOMPARE(w.library.browse()->artistKey("someone feat. artist 2"), QString("Artist 2"));
+        w.window->close();
+    }
+
     void paletteBrowserGridAndInfoFromTheKeyboard() {
         QTemporaryDir dir;
         {

@@ -345,6 +345,13 @@ class SpotifyController : public QObject {
     Q_PROPERTY(QVariantMap nowPlaying READ nowPlaying NOTIFY nowPlayingChanged)
     // Spotify's answers to the library search box.
     Q_PROPERTY(SpotifyItemsModel *blendResults READ blendResults CONSTANT)
+    // The library's artist page asks Spotify about the same artist
+    // (lookUpArtist): their popular tracks and albums, with Spotify's own
+    // headings. artistLookupState: "", loading, found, none (no such artist
+    // on Spotify), error, off (Spotify off or unable to browse).
+    Q_PROPERTY(SpotifyItemsModel *artistResults READ artistResults CONSTANT)
+    Q_PROPERTY(QString artistLookupName READ artistLookupName NOTIFY artistLookupChanged)
+    Q_PROPERTY(QString artistLookupState READ artistLookupState NOTIFY artistLookupChanged)
     Q_PROPERTY(QString blendText READ blendText NOTIFY blendChanged)
     Q_PROPERTY(bool blendLoading READ blendLoading NOTIFY blendChanged)
     Q_PROPERTY(QString blendError READ blendError NOTIFY blendChanged)
@@ -453,6 +460,9 @@ public:
     QVariantList ownPlaylists() const;
     QVariantMap nowPlaying() const { return m_nowPlaying; }
     SpotifyItemsModel *blendResults() { return &m_blend; }
+    SpotifyItemsModel *artistResults() { return &m_artist; }
+    QString artistLookupName() const { return m_artistName; }
+    QString artistLookupState() const { return m_artistState; }
     QString blendText() const { return m_blendText; }
     bool blendLoading() const { return m_blendLoading; }
     QString blendError() const { return m_blendError; }
@@ -493,6 +503,15 @@ public:
     Q_INVOKABLE void playNextRow(int row) { playFrom(&m_items, row, Next); }
     Q_INVOKABLE void enqueueRow(int row) { playFrom(&m_items, row, Append); }
     Q_INVOKABLE void playBlendRow(int row) { playFrom(&m_blend, row, Play); }
+    // Finds the artist on Spotify by name and reads their page into
+    // artistResults. Asking for the name already shown does nothing.
+    Q_INVOKABLE void lookUpArtist(const QString &name);
+    // A row of artistResults: a track plays (from it, among the page's
+    // tracks), goes next or to the end; an album opens in the Spotify view.
+    Q_INVOKABLE void playArtistRow(int row) { playFrom(&m_artist, row, Play); }
+    Q_INVOKABLE void playNextArtistRow(int row) { playFrom(&m_artist, row, Next); }
+    Q_INVOKABLE void enqueueArtistRow(int row) { playFrom(&m_artist, row, Append); }
+    Q_INVOKABLE void openArtistRow(int row);
     Q_INVOKABLE void playNextBlendRow(int row) { playFrom(&m_blend, row, Next); }
     Q_INVOKABLE void enqueueBlendRow(int row) { playFrom(&m_blend, row, Append); }
     // A row of the blend strip that isn't a track opens in the view.
@@ -570,6 +589,7 @@ signals:
     void nowPlayingChanged();
     void connectChanged();
     void blendChanged();
+    void artistLookupChanged();
     void messageChanged();
     void clientIdChanged();
     void artRevisionChanged();
@@ -673,7 +693,9 @@ private:
     QPointer<Player> m_player;
     QPointer<Palette> m_palette;
     SpotifyArt m_art;
-    SpotifyItemsModel m_items, m_blend;
+    SpotifyItemsModel m_items, m_blend, m_artist;
+    QString m_artistName, m_artistState;
+    int m_artistGeneration = 0;
     Spotify::Requests m_requests;
     Spotify::MprisWatch m_mpris;
     SpotifyPlayback m_playback;

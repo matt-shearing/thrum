@@ -116,6 +116,65 @@ FocusScope {
         if (page.kind === "genre") return library.browse.genre(page.name)
         return ({})
     }
+    // ---- Spotify's side of an artist page ----------------------------------
+    // Spotify's popular tracks and albums for the same artist, under the
+    // library's own. A popular track you have plays your copy and shows its
+    // format; the rest are marked Spotify. Albums you have are left out of
+    // Spotify's list.
+    readonly property bool spotifyOn: spotify.enabled && spotify.canBrowse
+    Binding { target: library.browse; property: "spotifyArtists"; value: view.spotifyOn }
+    readonly property string spotifyArtist: visible && page.kind === "artist" && spotifyOn
+                                            ? (pageData.name || page.name || "") : ""
+    onSpotifyArtistChanged: if (spotifyArtist !== "") spotify.lookUpArtist(spotifyArtist)
+    readonly property bool spotifyLoading: spotifyArtist !== "" && spotify.artistLookupState === "loading"
+    // Titles compared loosely: "Paper In Fire (Remastered 2005)" is "paperinfire".
+    function loose(s) {
+        return String(s || "").toLowerCase()
+            .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, "")
+            .replace(/\s+-\s+.*(remaster|live|version|edit|mono|stereo|mix).*$/, "")
+            .replace(/^the\s+/, "")
+            .replace(/[^\p{L}\p{N}]/gu, "")
+    }
+    readonly property var spotifyRows: {
+        if (spotifyArtist === "" || spotify.artistLookupState !== "found"
+            || spotify.artistLookupName !== spotifyArtist) return []
+        spotify.artRevision
+        const out = []
+        for (let i = 0; i < spotify.artistResults.count; ++i) {
+            const m = spotify.artistResults.get(i)
+            m.row = i
+            out.push(m)
+        }
+        return out
+    }
+    readonly property var localByTitle: {
+        const map = {}
+        for (const t of (pageData.allTracks || [])) {
+            const k = loose(t.title)
+            if (k !== "" && map[k] === undefined) map[k] = t
+        }
+        return map
+    }
+    readonly property var popularMerged: spotifyRows.filter(m => m.kind === "track").slice(0, 10)
+        .map(m => ({ spotify: m, local: localByTitle[loose(m.name)] || null }))
+    readonly property var spotifyAlbums: {
+        const have = {}
+        for (const a of (pageData.albumList || []).concat(pageData.appearsOn || [])) have[loose(a.title)] = true
+        return spotifyRows.filter(m => m.kind === "album" && !have[loose(m.name)])
+    }
+    readonly property bool hasLocal: (pageData.tracks || 0) > 0
+    function playPopular(index) {
+        const r = popularMerged[index]
+        if (!r) return
+        if (r.local) {
+            // Your copies, from this one on.
+            const ids = popularMerged.filter(x => x.local).map(x => x.local.id)
+            library.playTrackIds(ids, ids.indexOf(r.local.id), false)
+        } else {
+            spotify.playArtistRow(r.spotify.row)
+        }
+    }
+
     function pageTrackIds() {
         if (page.kind === "artist") return library.browse.artistTrackIds(page.name)
         if (page.kind === "genre") return library.browse.genreTrackIds(page.name)
@@ -488,7 +547,11 @@ FocusScope {
                             text: {
                                 const d = view.pageData
                                 const parts = []
-                                if (view.page.kind === "artist") {
+                                if (view.page.kind === "artist" && !view.hasLocal) {
+                                    parts.push(view.spotifyLoading ? qsTr("Not in your library. Looking on Spotify…")
+                                               : view.spotifyRows.length > 0 ? qsTr("Not in your library: from Spotify")
+                                               : qsTr("Not in your library"))
+                                } else if (view.page.kind === "artist") {
                                     if (d.albums > 0) parts.push(qsTr("%n albums", "", d.albums))
                                     parts.push(qsTr("%n tracks", "", d.tracks || 0))
                                     if (d.durationMs > 0) parts.push(view.hours(d.durationMs))
@@ -545,24 +608,28 @@ FocusScope {
                     }
                     Button {
                         objectName: "browseShuffle"
+                        visible: view.page.kind !== "artist" || view.hasLocal
                         text: qsTr("Shuffle")
                         font.pixelSize: 13
                         onClicked: view.pagePlay(true)
                     }
                     Button {
                         text: qsTr("Play next")
+                        visible: view.page.kind !== "artist" || view.hasLocal
                         flat: true
                         font.pixelSize: 13
                         onClicked: library.queueTrackIds(view.pageTrackIds())
                     }
                     Button {
                         text: qsTr("Add to Now Playing")
+                        visible: view.page.kind !== "artist" || view.hasLocal
                         flat: true
                         font.pixelSize: 13
                         onClicked: library.appendTrackIds(view.pageTrackIds())
                     }
                     Button {
                         text: qsTr("Show in the track list")
+                        visible: view.page.kind !== "artist" || view.hasLocal
                         flat: true
                         font.pixelSize: 13
                         ToolTip.visible: hovered
@@ -601,6 +668,41 @@ FocusScope {
                     }
                 }
 
+                // ---- Artist: popular on Spotify, your copies first ----
+                SectionHeading {
+                    visible: view.page.kind === "artist" && (view.popularMerged.length > 0 || view.spotifyLoading)
+                    text: qsTr("Popular on Spotify")
+                }
+                Text {
+                    visible: view.page.kind === "artist" && view.spotifyLoading
+                    text: qsTr("Looking on Spotify…")
+                    font.pixelSize: 12
+                    color: theme.c.muted
+                }
+                Text {
+                    visible: view.page.kind === "artist" && view.popularMerged.length > 0
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("Tracks you have play from your library and show their format; the ones marked Spotify play from Spotify.")
+                    font.pixelSize: 12
+                    color: theme.c.muted
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    Repeater {
+                        model: view.page.kind === "artist" ? view.popularMerged : []
+                        SpotifyRow {
+                            required property var modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            number: index + 1
+                            spotifyItem: modelData.spotify
+                            local: modelData.local
+                        }
+                    }
+                }
+
                 // ---- Artist: albums ----
                 SectionHeading {
                     visible: view.page.kind === "artist" && (view.pageData.albumList || []).length > 0
@@ -622,6 +724,38 @@ FocusScope {
                             onClicked: view.openAlbum(modelData.id)
                             onDoubleClicked: library.playAlbum(modelData.id)
                             onMenuRequested: { tileMenu.row = modelData; tileMenu.rowKind = "album"; tileMenu.popup() }
+                        }
+                    }
+                }
+
+                // ---- Artist: Spotify's albums you don't have ----
+                SectionHeading {
+                    visible: view.page.kind === "artist" && view.spotifyAlbums.length > 0
+                    text: view.hasLocal ? qsTr("More on Spotify") : qsTr("Albums on Spotify")
+                }
+                Text {
+                    visible: view.page.kind === "artist" && view.spotifyAlbums.length > 0
+                    text: qsTr("Albums that aren't in your library. Click one to open it in the Spotify view.")
+                    font.pixelSize: 12
+                    color: theme.c.muted
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    visible: view.page.kind === "artist"
+                    spacing: 4
+                    Repeater {
+                        model: view.page.kind === "artist" ? view.spotifyAlbums : []
+                        BrowseTile {
+                            required property var modelData
+                            kind: "album"
+                            side: 150
+                            name: modelData.name
+                            detail: modelData.year || ""
+                            picture: modelData.art || ""
+                            badge: qsTr("Spotify")
+                            Component.onCompleted: spotify.artistResults.wantArt(modelData.row)
+                            onClicked: spotify.openArtistRow(modelData.row)
+                            onDoubleClicked: spotify.openArtistRow(modelData.row)
                         }
                     }
                 }
@@ -760,7 +894,11 @@ FocusScope {
         }
     }
 
-    function pagePlay(shuffle) { library.playTrackIds(pageTrackIds(), 0, shuffle) }
+    function pagePlay(shuffle) {
+        const ids = pageTrackIds()
+        if (ids.length > 0) library.playTrackIds(ids, 0, shuffle)
+        else if (popularMerged.length > 0) spotify.playArtistRow(popularMerged[0].spotify.row)
+    }
 
     // A section's heading on a page.
     component SectionHeading: Text {
@@ -807,6 +945,7 @@ FocusScope {
                     color: trackRow.playing ? theme.accent : theme.c.bright_foreground
                 }
                 Text {
+                    id: trackSubline
                     Layout.fillWidth: true
                     visible: text !== ""
                     text: trackRow.showAlbum ? (trackRow.row.album || "") : trackRow.showArtist ? (trackRow.row.artist || "") : ""
@@ -842,6 +981,101 @@ FocusScope {
                 if (mouse.button === Qt.RightButton) { trackMenu.row = trackRow.row; trackMenu.popup() }
             }
         }
+        ArtistSpan { host: trackSubline; artist: trackRow.showArtist ? (trackRow.row.artist || "") : "" }
+    }
+
+    // A row of Spotify's popular list: your copy when you have it (its format
+    // in an outline), else Spotify's (a green Spotify mark).
+    component SpotifyRow: Rectangle {
+        id: sRow
+        property var spotifyItem: ({})
+        property var local: null
+        property int number: 0
+        readonly property bool mine: local !== null
+        readonly property bool playing: mine ? local.id === library.playingTrackId
+                                             : backend.currentIndex >= 0 && (backend.trackAt(backend.currentIndex).path || "") === (spotifyItem.path || "-")
+        implicitHeight: 40
+        radius: Math.min(4, theme.radius)
+        color: sHover.hovered ? Qt.alpha(theme.listSelection, 0.35) : "transparent"
+        HoverHandler { id: sHover }
+        RowLayout {
+            anchors { fill: parent; leftMargin: 8; rightMargin: 12 }
+            spacing: 12
+            Text {
+                Layout.preferredWidth: 26
+                horizontalAlignment: Text.AlignRight
+                text: sRow.playing ? "▶" : sRow.number
+                font.pixelSize: 13
+                color: sRow.playing ? theme.accent : theme.c.light_foreground
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+                Text {
+                    Layout.fillWidth: true
+                    text: sRow.mine ? sRow.local.title : (sRow.spotifyItem.name || "")
+                    elide: Text.ElideRight
+                    font.pixelSize: 13
+                    color: sRow.playing ? theme.accent : theme.c.bright_foreground
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: sRow.mine ? (sRow.local.album || "") : (sRow.spotifyItem.album || "")
+                    elide: Text.ElideRight
+                    font.pixelSize: 11
+                    color: theme.c.muted
+                }
+            }
+            // Where it plays from.
+            Rectangle {
+                implicitWidth: sourceLabel.implicitWidth + 14
+                implicitHeight: 18
+                radius: 9
+                color: sRow.mine ? "transparent" : "#1db954"
+                border.width: sRow.mine ? 1 : 0
+                border.color: theme.accent
+                Text {
+                    id: sourceLabel
+                    anchors.centerIn: parent
+                    text: sRow.mine ? (sRow.local.format || qsTr("Library")) : qsTr("Spotify")
+                    font.pixelSize: 10
+                    font.bold: true
+                    color: sRow.mine ? theme.accent : "#0b0b0b"
+                }
+                ToolTip.visible: badgeHover.hovered
+                ToolTip.delay: 400
+                ToolTip.text: sRow.mine ? qsTr("In your library: plays your copy") : qsTr("Not in your library: plays from Spotify")
+                HoverHandler { id: badgeHover }
+            }
+            Text {
+                Layout.preferredWidth: 44
+                horizontalAlignment: Text.AlignRight
+                readonly property real ms: sRow.mine ? sRow.local.durationMs : (sRow.spotifyItem.durationMs || 0)
+                text: ms > 0 ? view.clock(ms) : ""
+                font.pixelSize: 12
+                font.family: "JetBrainsMono Nerd Font"
+                color: theme.c.light_foreground
+            }
+        }
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton) view.playPopular(sRow.number - 1) }
+            onClicked: (mouse) => {
+                if (mouse.button !== Qt.RightButton) return
+                if (sRow.mine) { trackMenu.row = sRow.local; trackMenu.popup() }
+                else { spotifyMenu.row = sRow.spotifyItem.row; spotifyMenu.popup() }
+            }
+        }
+    }
+
+    Menu {
+        id: spotifyMenu
+        property int row: -1
+        Material.roundedScale: theme.radius
+        MenuItem { text: qsTr("Play"); onTriggered: spotify.playArtistRow(spotifyMenu.row) }
+        MenuItem { text: qsTr("Play next"); onTriggered: spotify.playNextArtistRow(spotifyMenu.row) }
+        MenuItem { text: qsTr("Add to Now Playing"); onTriggered: spotify.enqueueArtistRow(spotifyMenu.row) }
     }
 
     Menu {

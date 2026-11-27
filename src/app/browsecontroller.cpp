@@ -13,6 +13,7 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QSqlQuery>
 #include <QThread>
 #include <QUrl>
@@ -171,6 +172,70 @@ QVariantList BrowseController::genres(const QString &sort) const {
     return out;
 }
 
+// ---- Finding an artist ----------------------------------------------------------
+
+QString BrowseController::artistKey(const QString &shown) const {
+    Library *lib = m_library->library();
+    const QString name = shown.trimmed();
+    if (!lib || name.isEmpty())
+        return {};
+    auto find = [&](const QString &n) -> QString {
+        QSqlQuery q(lib->db());
+        q.prepare("SELECT sort_artist FROM tracks WHERE sort_artist = ? COLLATE NOCASE LIMIT 1");
+        if (run(q, {n}) && q.next())
+            return q.value(0).toString();
+        q.prepare("SELECT name FROM artists WHERE name = ? COLLATE NOCASE "
+                  "AND id IN (SELECT artist_id FROM track_artists) LIMIT 1");
+        if (run(q, {n}) && q.next())
+            return q.value(0).toString();
+        return {};
+    };
+    QString found = find(name);
+    if (!found.isEmpty())
+        return found;
+    // A joined credit: "Neon Coast; Lia", "A & B", "A feat. B", "A, B".
+    static const QRegularExpression joins(
+        QStringLiteral("\\s*(?:;|/|,|&|\\band\\b|\\bx\\b|\\bfeat\\.?|\\bft\\.|\\bfeaturing\\b|\\bwith\\b|\\bvs\\.?)\\s*"),
+        QRegularExpression::CaseInsensitiveOption);
+    for (const QString &part : name.split(joins, Qt::SkipEmptyParts)) {
+        found = find(part.trimmed());
+        if (!found.isEmpty())
+            return found;
+    }
+    return {};
+}
+
+bool BrowseController::openArtist(const QString &shown) {
+    if (!m_library->activate())
+        return false;
+    QString name = artistKey(shown);
+    if (name.isEmpty() && m_spotifyArtists && !shown.trimmed().isEmpty()) {
+        // Not here, but Spotify may know them: the first name of a credit.
+        static const QRegularExpression joins(QStringLiteral("\\s*(?:;|,|&|\\bfeat\\.?|\\bft\\.|\\bfeaturing\\b)\\s*"),
+                                              QRegularExpression::CaseInsensitiveOption);
+        name = shown.split(joins, Qt::SkipEmptyParts).value(0).trimmed();
+    }
+    if (name.isEmpty()) {
+        emit m_library->toast(tr("%1 isn't in your library").arg(shown.trimmed()));
+        return false;
+    }
+    emit artistRequested(name);
+    return true;
+}
+
+QString BrowseController::artistCondition(const QString &name) const {
+    Library *lib = m_library->library();
+    const QString byKey = QStringLiteral("coalesce(t.sort_artist, '') = ? COLLATE NOCASE");
+    if (!lib || name.isEmpty())
+        return byKey;
+    QSqlQuery q(lib->db());
+    q.prepare("SELECT 1 FROM tracks WHERE sort_artist = ? COLLATE NOCASE LIMIT 1");
+    if (run(q, {name}) && q.next())
+        return byKey;
+    return QStringLiteral("t.id IN (SELECT ta.track_id FROM track_artists ta JOIN artists ar ON ar.id = ta.artist_id "
+                          "WHERE ar.name = ? COLLATE NOCASE AND ta.role = 'artist')");
+}
+
 // ---- Pages --------------------------------------------------------------------
 
 QVariantList BrowseController::trackRows(const QString &sql, const QVariantList &params) const {
@@ -183,7 +248,7 @@ QVariantList BrowseController::trackRows(const QString &sql, const QVariantList 
     q.prepare("SELECT t.id, coalesce(nullif(t.title, ''), t.file_name), coalesce(t.artist, ''), "
               "coalesce(t.album, ''), coalesce(t.album_id, 0), coalesce(t.duration_ms, 0), t.play_count, "
               "coalesce(t.rating, 0), coalesce(t.track_no, 0), coalesce(t.disc_no, 0), "
-              "t.availability = 'online' " + sql);
+              "t.availability = 'online', coalesce(t.format, '') " + sql);
     if (!run(q, params))
         return out;
     while (q.next())
@@ -192,7 +257,7 @@ QVariantList BrowseController::trackRows(const QString &sql, const QVariantList 
                            {"albumId", q.value(4).toLongLong()}, {"durationMs", q.value(5).toLongLong()},
                            {"plays", q.value(6).toInt()},       {"rating", q.value(7).toInt()},
                            {"trackNo", q.value(8).toInt()},     {"disc", q.value(9).toInt()},
-                           {"online", q.value(10).toBool()}};
+                           {"online", q.value(10).toBool()},     {"format", q.value(11).toString().toUpper()}};
     return out;
 }
 
@@ -201,7 +266,8 @@ QVariantMap BrowseController::artist(const QString &name) const {
     Library *lib = m_library->library();
     if (!lib)
         return page;
-    const QString who = "coalesce(t.sort_artist, '') = ? COLLATE NOCASE";
+    const QString who = artistCondition(name);
+    const bool trackArtistOnly = !who.startsWith(QLatin1String("coalesce"));
     const QString where = QString("WHERE %1 AND %2 ").arg(who, scope());
     QSqlQuery q(lib->db());
     q.prepare("SELECT count(*), count(DISTINCT t.album_id), coalesce(sum(t.duration_ms), 0), "
@@ -210,7 +276,7 @@ QVariantMap BrowseController::artist(const QString &name) const {
         page["tracks"] = q.value(0).toInt();
         page["albums"] = q.value(1).toInt();
         page["durationMs"] = q.value(2).toLongLong();
-        if (!q.value(3).toString().isEmpty())
+        if (!q.value(3).toString().isEmpty() && !trackArtistOnly)
             page["name"] = q.value(3).toString();
     }
     // The header's picture when there is no photo: the newest album with a cover.
@@ -226,10 +292,12 @@ QVariantMap BrowseController::artist(const QString &name) const {
     // Popular: the tracks played most (or rated highest), when any were.
     page["popular"] = trackRows("FROM tracks t " + where + "AND (t.play_count > 0 OR t.rating > 0) "
                                 "ORDER BY t.play_count DESC, t.rating DESC, t.last_played DESC LIMIT 10", {name});
+    // Every track, for matching Spotify's list against what is here.
+    page["allTracks"] = trackRows("FROM tracks t " + where + "ORDER BY t.play_count DESC, t.rating DESC LIMIT 5000", {name});
     page["loose"] = trackRows("FROM tracks t " + where + "AND t.album_id IS NULL "
                               "ORDER BY coalesce(nullif(t.title, ''), t.file_name) COLLATE NOCASE LIMIT 500", {name});
     // Albums by someone else that the artist plays on.
-    page["appearsOn"] = name.isEmpty()
+    page["appearsOn"] = name.isEmpty() || trackArtistOnly
         ? QVariantList()
         : albumRows(QString(albumColumns) +
                         QString("WHERE %1 AND coalesce(t.sort_artist, '') <> ? COLLATE NOCASE AND t.id IN "
@@ -313,7 +381,7 @@ QVariantList BrowseController::artistTrackIds(const QString &name) const {
     QSqlQuery q(lib->db());
     q.setForwardOnly(true);
     q.prepare(QString("SELECT t.id FROM tracks t LEFT JOIN albums a ON a.id = t.album_id "
-                      "WHERE coalesce(t.sort_artist, '') = ? COLLATE NOCASE AND %1 "
+                      "WHERE " + artistCondition(name) + " AND %1 "
                       "ORDER BY t.album_id IS NULL, coalesce(a.year, t.year, 9999), a.title COLLATE NOCASE, "
                       "t.album_id, t.disc_no, t.track_no, t.rel_path").arg(scope()));
     if (run(q, {name}))

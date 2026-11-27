@@ -415,6 +415,7 @@ FocusScope {
                 }
             }
             Text {
+                id: cellText
                 visible: !cell.isRating && !cell.isArt
                 anchors { fill: parent; leftMargin: cloud.visible ? 26 : 8; rightMargin: 8 }
                 verticalAlignment: Text.AlignVCenter
@@ -493,6 +494,11 @@ FocusScope {
                 onDoubleClicked: (mouse) => {
                     if (mouse.button === Qt.LeftButton) library.playRow(cell.row)
                 }
+            }
+            // The Artist column's name opens the artist's page.
+            ArtistSpan {
+                host: cellText
+                artist: cell.column === 2 && cell.display !== undefined ? String(cell.display) : ""
             }
         }
     }

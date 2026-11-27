@@ -21,6 +21,8 @@
         <file alias="AlbumGrid.qml">AlbumGrid.qml</file>
         <file alias="BrowseView.qml">BrowseView.qml</file>
         <file alias="BrowseTile.qml">BrowseTile.qml</file>
+        <file alias="ArtistLink.qml">ArtistLink.qml</file>
+        <file alias="ArtistSpan.qml">ArtistSpan.qml</file>
         <file alias="BrowserPanes.qml">BrowserPanes.qml</file>
         <file alias="SidePanel.qml">SidePanel.qml</file>
         <file alias="SideSection.qml">SideSection.qml</file>

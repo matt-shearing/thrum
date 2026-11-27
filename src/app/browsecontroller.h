@@ -39,6 +39,9 @@ class BrowseController : public QObject {
     // Whether photos may be looked up on the web (the window binds this to
     // its "Look things up online" setting).
     Q_PROPERTY(bool lookups READ lookups WRITE setLookups NOTIFY lookupsChanged)
+    // Spotify can show artists the library doesn't have, so openArtist()
+    // opens a page for any name while this is on (the window binds it).
+    Q_PROPERTY(bool spotifyArtists MEMBER m_spotifyArtists NOTIFY lookupsChanged)
 
 public:
     explicit BrowseController(LibraryController *library);
@@ -76,6 +79,15 @@ public:
     Q_INVOKABLE QVariantList artistTrackIds(const QString &name) const;
     Q_INVOKABLE QVariantList genreTrackIds(const QString &name) const;
 
+    // The library's name for an artist shown anywhere in the window: the
+    // artist key (album artist, else artist) when there is one by that name,
+    // else a track artist ("Lia" from "Neon Coast; Lia"), trying each name
+    // of a joined credit in turn; "" when the library has no such artist.
+    Q_INVOKABLE QString artistKey(const QString &shown) const;
+    // Asks the window to open the artist's page (artistRequested). Returns
+    // false, with a toast, when the library has no such artist.
+    Q_INVOKABLE bool openArtist(const QString &shown);
+
     // The artist's photo as an art provider address without the size
     // ("image://thrum-art/photo/<encoded path>"), or "" (none yet, or none found).
     // Asking queues a look-up when there has been none; soon puts it at the
@@ -94,8 +106,13 @@ signals:
     void photoRevisionChanged();
     void lookupsChanged();
     void photosPendingChanged();
+    // The window opens Artists & Albums at this artist (an artistKey()).
+    void artistRequested(const QString &name);
 
 private:
+    // How an artist page picks its tracks: by artist key, or, for someone
+    // who is only ever a track artist, by the track artists.
+    QString artistCondition(const QString &name) const;
     QString scope(const QString &alias = QStringLiteral("t")) const;
     QVariantList trackRows(const QString &sql, const QVariantList &params) const;
     QVariantList albumRows(const QString &sql, const QVariantList &params) const;
@@ -106,6 +123,7 @@ private:
     LibraryController *m_library;
     bool m_includeSpoken = false;
     bool m_lookups = true;
+    bool m_spotifyArtists = false;
     QString m_cacheDir;
     bool m_indexLoaded = false;
     struct Photo {

@@ -187,6 +187,11 @@ ColumnLayout {
                                 duration: Math.max(4000, (one.width + marqueeGap.width) * 35)
                             }
                             onTextChanged: { x = 8; if (scroll.running) scroll.restart() }
+                            ArtistSpan {
+                                prefix: backend.currentIndex < 0 ? "" : (backend.currentIndex + 1) + ". "
+                                artist: backend.currentIndex < 0 ? "" : backend.artist
+                                linked: !backend.live
+                            }
                         }
                         TextMetrics { id: marqueeGap; font: marquee.font; text: "   ***   " }
                     }
@@ -361,6 +366,7 @@ ColumnLayout {
                         anchors.rightMargin: 10
                         spacing: 6
                         Text {
+                            id: rowText
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             text: row.number + ". " + (row.artist ? row.artist + " - " : "") + row.title
@@ -381,6 +387,11 @@ ColumnLayout {
                         anchors.fill: parent
                         onClicked: deck.selectRow(row.index)
                         onDoubleClicked: backend.playIndex(row.index)
+                    }
+                    ArtistSpan {
+                        host: rowText
+                        prefix: row.number + ". "
+                        artist: row.artist || ""
                     }
                 }
             }

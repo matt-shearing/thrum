@@ -119,6 +119,10 @@ Rectangle {
                 font.family: strip.mono
                 font.pixelSize: 13
                 color: backend.currentIndex < 0 ? theme.c.muted : theme.c.green
+                ArtistSpan {
+                    artist: backend.currentIndex < 0 ? "" : backend.artist
+                    linked: !backend.live
+                }
             }
             Bar {
                 Layout.fillWidth: true

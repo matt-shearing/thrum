@@ -143,6 +143,24 @@ albums.
 
 The command palette (`Ctrl+K`) opens an artist's or an album's page.
 
+**An artist's name is a link everywhere.** Click it in the deck's title,
+the playlist, the now playing bar, the big view, the sidebar, the track
+list's Artist column, a playlist, the album grid or Up next, and Thrum
+opens that artist's page. A joined credit ("Neon Coast; Lia", "A feat. B")
+opens the first name the library knows. Someone who only sings as a guest
+gets a page of the tracks they are on.
+
+**Spotify on artist pages.** While Spotify is on, an artist's page also
+asks Spotify about them:
+
+- **Popular on Spotify** lists Spotify's ten best-known tracks in Spotify's
+  order. A track you have plays your copy and shows its format (FLAC, MP3)
+  in an outline; one you don't have shows a green **Spotify** mark and
+  plays from Spotify.
+- **More on Spotify** shows their albums that aren't in your library, each
+  marked Spotify; a click opens the album in the Spotify view.
+- An artist you have no tracks by still gets a page, from Spotify alone.
+
 ### The Art column
 
 Every track list starts with a small cover of the track's album: the

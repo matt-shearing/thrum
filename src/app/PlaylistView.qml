@@ -328,6 +328,7 @@ FocusScope {
                         leftPadding: 8; rightPadding: 8
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
+                        id: entryArtist
                         text: entry.artist
                         font.pixelSize: 13
                         color: entry.playable ? theme.c.foreground : theme.c.muted
@@ -395,6 +396,10 @@ FocusScope {
                     onDoubleClicked: (mouse) => {
                         if (mouse.button === Qt.LeftButton) library.playlists.play(pane.items.playlistId, entry.index)
                     }
+                }
+                ArtistSpan {
+                    host: entryArtist
+                    artist: entry.artist || ""
                 }
             }
         }

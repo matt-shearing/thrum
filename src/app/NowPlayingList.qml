@@ -57,6 +57,7 @@ FocusScope {
                 text: backend.artist + (backend.album ? (backend.artist ? "  —  " : "") + backend.album : "")
                 font.pixelSize: 12
                 color: theme.c.light_foreground
+                ArtistSpan { artist: backend.artist; linked: !backend.live }
             }
             Text {
                 width: parent.width

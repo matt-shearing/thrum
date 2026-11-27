@@ -741,8 +741,19 @@ ApplicationWindow {
 
     // Artists & Albums (BrowseView.qml), at its home or at a page.
     function openBrowse(kind, value) {
+        if (modes.bigView || modes.fullScreen) modes.back()
         setAdvanced(true)
         if (advancedLoader.item) advancedLoader.item.openBrowse(kind, value)
+        else pendingBrowse = { kind: kind, value: value }
+    }
+    // A page asked for before the library window was made.
+    property var pendingBrowse: null
+
+    // An artist's name clicked anywhere (the deck, the bars, the lists, the
+    // sidebar) opens that artist's page.
+    Connections {
+        target: library.browse
+        function onArtistRequested(name) { win.openBrowse("artist", name) }
     }
 
     function showInList() {
@@ -755,7 +766,7 @@ ApplicationWindow {
         target: commandPalette
         function onActionTriggered(id) { win.runAction(id) }
         // Artists and albums open their pages in Artists & Albums.
-        function onArtistActivated(artistId, name) { win.openBrowse("artist", name) }
+        function onArtistActivated(artistId, name) { library.browse.openArtist(name) }
         function onAlbumActivated(albumId, title, albumArtist) { win.openBrowse("album", albumId) }
         function onTrackActivated(trackId) { win.showInList(); library.showTrack(trackId) }
         function onSearchRequested(text) {
@@ -890,7 +901,13 @@ ApplicationWindow {
             anchors.fill: parent
             active: win.advanced || win.libraryWarm || item !== null
             visible: win.advanced && modes.compact === ""
-            onLoaded: if (win.advanced) item.focusList()
+            onLoaded: {
+                if (win.advanced) item.focusList()
+                if (win.pendingBrowse) {
+                    item.openBrowse(win.pendingBrowse.kind, win.pendingBrowse.value)
+                    win.pendingBrowse = null
+                }
+            }
             sourceComponent: AdvancedView {
                 objectName: "advancedView"
                 showRemaining: win.showRemaining

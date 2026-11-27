@@ -16,6 +16,13 @@ until 0.4.0, so the entries before it use the old name.
   talks are left out unless you tick **Podcasts and talks**. Artist photos
   come from Wikipedia, one at a time in the background. The command palette
   now opens artist and album pages.
+- **Click an artist's name anywhere to open their page.** The deck, the
+  playlist, the bars, the big view, the sidebar, the track list, playlists,
+  the album grid and Up next all link to the artist's page.
+- **Artist pages include Spotify, your copies first.** Spotify's popular
+  tracks show with your own copy (and its format) where you have one and a
+  Spotify mark where you don't, and their albums you don't have appear under
+  More on Spotify.
 - **Scans skip a disk's housekeeping folders.** `$RECYCLE.BIN`, `RECYCLER`,
   `System Volume Information`, `lost+found`, `found.000`, `.Trash-*` and
   `$AVG*` are never scanned, so adding a whole drive no longer brings in

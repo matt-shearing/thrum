@@ -140,6 +140,7 @@ FocusScope {
             }
             Text {
                 anchors { left: frame.left; right: frame.right; top: frame.bottom; topMargin: 23 }
+                id: tileArtist
                 text: tile.artist + (tile.year > 0 ? "  ·  " + tile.year : "")
                 elide: Text.ElideRight
                 font.pixelSize: 11
@@ -159,6 +160,7 @@ FocusScope {
                 }
                 onDoubleClicked: (mouse) => { if (mouse.button === Qt.LeftButton) library.playAlbum(tile.albumId) }
             }
+            ArtistSpan { host: tileArtist; artist: tile.artist }
         }
     }
 

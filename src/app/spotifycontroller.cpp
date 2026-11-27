@@ -388,6 +388,8 @@ QVariantMap SpotifyItemsModel::get(int row) const {
     QVariantMap m = m_items.value(row).toMap();
     m.insert("section", m_sections.value(row));
     m.insert("detail", detailOf(m_items.value(row)));
+    if (m_art)
+        m.insert("art", fileUrl(m_art->cachedFile(m_items.value(row))));
     return m;
 }
 
@@ -902,7 +904,7 @@ QString SpotifyController::View::key() const {
 
 SpotifyController::SpotifyController(const QString &settingsPath, const QString &artDir, QObject *parent)
     : QObject(parent), m_settingsPath(settingsPath.isEmpty() ? Spotify::Settings::defaultPath() : settingsPath),
-      m_settings(Spotify::Settings::load(m_settingsPath)), m_art(artDir), m_items(&m_art), m_blend(&m_art),
+      m_settings(Spotify::Settings::load(m_settingsPath)), m_art(artDir), m_items(&m_art), m_blend(&m_art), m_artist(&m_art),
       m_playback(this), m_launch(defaultLaunch) {
     const auto envMs = [](const char *name, int fallback) {
         bool ok = false;
@@ -923,6 +925,7 @@ SpotifyController::SpotifyController(const QString &settingsPath, const QString 
     connect(&m_art, &SpotifyArt::artReady, this, [this](const QString &key) {
         m_items.artArrived(key);
         m_blend.artArrived(key);
+        m_artist.artArrived(key);
         ++m_artRevision;
         emit artRevisionChanged();
         if (m_nowPlaying.value("artKey").toString() == key) {
@@ -2109,6 +2112,77 @@ void SpotifyController::playFrom(SpotifyItemsModel *model, int row, Mode mode) {
         else
             queue(r.items, 0, mode);
     });
+}
+
+// Names compared loosely: case, "The", and anything that isn't a letter or digit.
+static QString looseName(QString s) {
+    s = s.toCaseFolded().normalized(QString::NormalizationForm_KD);
+    if (s.startsWith(QLatin1String("the ")))
+        s = s.mid(4);
+    QString out;
+    for (const QChar ch : std::as_const(s))
+        if (ch.isLetterOrNumber())
+            out += ch;
+    return out;
+}
+
+void SpotifyController::lookUpArtist(const QString &given) {
+    const QString name = given.trimmed();
+    if (name == m_artistName && (m_artistState == "loading" || m_artistState == "found"))
+        return;
+    const int generation = ++m_artistGeneration;
+    m_artistName = name;
+    m_artist.setItems({});
+    if (name.isEmpty() || !m_settings.enabled || !canBrowse() || !m_backend->caps().search) {
+        m_artistState = name.isEmpty() ? QString() : QStringLiteral("off");
+        emit artistLookupChanged();
+        return;
+    }
+    m_artistState = "loading";
+    emit artistLookupChanged();
+    View s;
+    s.section = "search";
+    s.search = name;
+    fetchList(s, false, [this, name, generation](const Spotify::Result &r) {
+        if (generation != m_artistGeneration)
+            return;
+        // The artist whose name matches; Spotify's own order breaks ties.
+        Spotify::Item artist;
+        for (const Spotify::Item &a : r.search.artists)
+            if (looseName(a.name) == looseName(name)) {
+                artist = a;
+                break;
+            }
+        if (!artist.isValid()) {
+            m_artistState = r.ok() ? "none" : "error";
+            emit artistLookupChanged();
+            return;
+        }
+        View v;
+        v.section = "tracks";
+        v.container = withName(artist);
+        rememberNames({v.container});
+        fetchList(v, false, [this, generation](const Spotify::Result &page) {
+            if (generation != m_artistGeneration)
+                return;
+            rememberTracks(page.items);
+            m_artist.setItems(page.items, page.sections);
+            m_artistState = page.items.isEmpty() ? (page.ok() ? "none" : "error") : "found";
+            emit artistLookupChanged();
+        });
+    });
+}
+
+void SpotifyController::openArtistRow(int row) {
+    const Spotify::Item item = m_artist.at(row);
+    if (!item.isValid())
+        return;
+    if (item.kind == "track") {
+        queue({item}, 0, Next);
+        return;
+    }
+    openContainer(item, false);
+    emit showRequested();
 }
 
 void SpotifyController::openBlendRow(int row) {

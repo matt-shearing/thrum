@@ -108,10 +108,15 @@ private slots:
         QCOMPARE(names(neon.value("popular").toList(), "title"), QStringList({"Coastline", "Midnight Highway"}));
         QVERIFY(neon.value("loose").toList().isEmpty());
 
-        // Lia sings on Afterglow, Neon Coast's album: it appears on her page.
+        // Lia only sings on Afterglow, on Neon Coast's album: her page is
+        // built from the tracks she is credited on.
         const QVariantMap lia = browse->artist("Lia");
-        QCOMPARE(lia.value("tracks").toInt(), 0);
-        QCOMPARE(names(lia.value("appearsOn").toList(), "title"), QStringList({"Night Drive"}));
+        QCOMPARE(lia.value("tracks").toInt(), 1);
+        QCOMPARE(names(lia.value("albumList").toList(), "title"), QStringList({"Night Drive"}));
+        QVERIFY(lia.value("appearsOn").toList().isEmpty());
+        QCOMPARE(browse->artistTrackIds("Lia").size(), 1);
+        // Neon Coast's own page lists Night Drive under Albums, not Appears on.
+        QVERIFY(neon.value("appearsOn").toList().isEmpty());
 
         // The untagged file has no album: it shows as a loose track.
         const QVariantMap nobody = browse->artist("");

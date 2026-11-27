@@ -86,6 +86,10 @@ Rectangle {
                 duration: Math.max(4000, (metrics.width + gap.width) * 35)
             }
             onTextChanged: { x = 6; if (scroll.running) scroll.restart() }
+            ArtistSpan {
+                artist: backend.currentIndex < 0 ? "" : backend.artist
+                linked: !backend.live
+            }
         }
     }
 

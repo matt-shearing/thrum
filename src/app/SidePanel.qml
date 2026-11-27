@@ -346,8 +346,9 @@ Rectangle {
                 font.bold: true
                 color: theme.c.bright_foreground
             }
-            Text {
+            ArtistLink {
                 objectName: "infoArtist"
+                linked: !panel.radioPlaying && text !== ""
                 Layout.fillWidth: true
                 visible: text !== ""
                 text: panel.shownArtist
@@ -666,9 +667,11 @@ Rectangle {
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
                                 visible: text !== ""
+                                id: nextArtist
                                 text: nextRow.track.artist || ""
                                 font.pixelSize: 11
                                 color: theme.c.muted
+                                ArtistSpan { artist: nextArtist.text }
                             }
                         }
                         Text {

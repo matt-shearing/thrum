@@ -179,9 +179,10 @@ Rectangle {
                     font.bold: true
                     color: bar.skin.text
                 }
-                Text {
+                ArtistLink {
                     id: artistText
                     objectName: "bigBarArtist"
+                    artist: backend.live ? "" : backend.artist
                     Layout.fillWidth: true
                     style: bar.halo
                     styleColor: bar.haloColour

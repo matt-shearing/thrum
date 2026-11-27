@@ -162,8 +162,9 @@ Rectangle {
                 font.bold: true
                 color: view.skin.bigText
             }
-            Text {
+            ArtistLink {
                 objectName: "bigArtist"
+                linked: !backend.live && text !== ""
                 Layout.fillWidth: true
                 visible: text !== ""
                 text: backend.artist
@@ -335,6 +336,7 @@ Rectangle {
                             text: (nextRow.track.artist ? nextRow.track.artist + " – " : "") + (nextRow.track.title || "")
                             font.pixelSize: 14
                             color: view.skin.bigText
+                            ArtistSpan { artist: nextRow.track.artist || "" }
                         }
                         Text {
                             text: nextRow.track.durationMs > 0 ? view.clock(nextRow.track.durationMs) : ""

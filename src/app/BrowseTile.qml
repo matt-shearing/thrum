@@ -15,6 +15,10 @@ Item {
     property var coverAlbum: 0
     property var coverTrack: 0
     property bool chosen: false
+    // A picture from elsewhere (a Spotify album's cover), used as it is.
+    property string picture: ""
+    // A small label on the picture's corner ("Spotify").
+    property string badge: ""
     property int side: 160
     signal clicked()
     signal doubleClicked()
@@ -26,6 +30,7 @@ Item {
     readonly property bool round: kind === "artist"
     readonly property int pictureSize: side <= 130 ? 128 : 256
     readonly property string coverSource: {
+        if (tile.picture !== "") return tile.picture
         const r = tile.round ? "&r=" + Math.round(tile.pictureSize / 2) : ""
         if (tile.photo !== "") return tile.photo + "/" + tile.pictureSize + "?v=0" + r
         if (tile.coverAlbum > 0) return "image://thrum-art/album/" + tile.coverAlbum + "/" + tile.pictureSize + "?v=" + library.revision + r
@@ -70,6 +75,23 @@ Item {
             sourceSize: Qt.size(tile.pictureSize, tile.pictureSize)
             source: tile.coverSource
             opacity: tile.kind === "genre" ? 0.35 : 1
+        }
+        // Where it comes from, when that isn't the library.
+        Rectangle {
+            visible: tile.badge !== ""
+            anchors { right: parent.right; bottom: parent.bottom; margins: 6 }
+            width: badgeLabel.implicitWidth + 12
+            height: 18
+            radius: 9
+            color: "#1db954"
+            Text {
+                id: badgeLabel
+                anchors.centerIn: parent
+                text: tile.badge
+                font.pixelSize: 10
+                font.bold: true
+                color: "#0b0b0b"
+            }
         }
         // A genre's name sits on its picture.
         Text {
