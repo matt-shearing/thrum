@@ -18,6 +18,17 @@
 
 namespace {
 
+// Folders a disk keeps for itself (see wanted in walk()).
+bool isSystemFolder(const QByteArray &name) {
+    return name.compare("$RECYCLE.BIN", Qt::CaseInsensitive) == 0 || name.compare("RECYCLER", Qt::CaseInsensitive) == 0 ||
+           name.compare("System Volume Information", Qt::CaseInsensitive) == 0 || name == "lost+found" ||
+           name.startsWith("$AVG") || name.startsWith(".Trash-") || name == "found.000";
+}
+
+} // namespace
+
+namespace {
+
 qint64 mtimeOf(const struct stat &st) { return qint64(st.st_mtim.tv_sec) * 1000000000LL + st.st_mtim.tv_nsec; }
 
 FsStat fromStat(const struct stat &st) {
@@ -193,6 +204,11 @@ FolderResult listFolder(const Task &task, quint64 rootDevice, const WalkOptions 
         if (name.isEmpty() || name[0] == '.')
             return false;
         const bool maybeDir = task.recursive && (type == DT_DIR || type == DT_UNKNOWN);
+        // A disk's own housekeeping folders hold deleted or system files,
+        // never a library: Windows' recycle bin and restore points, and
+        // what fsck salvages. A file with one of these names still counts.
+        if (maybeDir && isSystemFolder(name))
+            return type == DT_UNKNOWN && o.isAudio(QFile::decodeName(name));
         const bool maybeFile = !skipFiles && (type == DT_REG || type == DT_LNK || type == DT_UNKNOWN);
         return maybeDir || (maybeFile && o.isAudio(QFile::decodeName(name)));
     };
@@ -222,7 +238,7 @@ FolderResult listFolder(const Task &task, quint64 rootDevice, const WalkOptions 
             st = e.target;
         }
         if (st.isDir) {
-            if (!task.recursive)
+            if (!task.recursive || isSystemFolder(e.name))
                 continue;
             if (st.device != rootDevice) {
                 ++r.skippedMounts;

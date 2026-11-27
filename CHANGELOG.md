@@ -16,6 +16,10 @@ until 0.4.0, so the entries before it use the old name.
   talks are left out unless you tick **Podcasts and talks**. Artist photos
   come from Wikipedia, one at a time in the background. The command palette
   now opens artist and album pages.
+- **Scans skip a disk's housekeeping folders.** `$RECYCLE.BIN`, `RECYCLER`,
+  `System Volume Information`, `lost+found`, `found.000`, `.Trash-*` and
+  `$AVG*` are never scanned, so adding a whole drive no longer brings in
+  deleted files.
 - **Thrum plays Spotify itself.** With the session helper installed, a
   Spotify track plays through Thrum's own engine instead of on
   spotify_player's Connect device, at 320 kbps. The visualisers move, and

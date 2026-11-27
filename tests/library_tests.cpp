@@ -321,6 +321,27 @@ private slots:
         QCOMPARE(one(library, "SELECT state FROM jobs").toString(), QString("done"));
     }
 
+    void scanSkipsRecycleBinsAndSystemFolders() {
+        if (!m_haveFixtures)
+            QSKIP("ffmpeg is not installed");
+        QTemporaryDir dir;
+        const QString music = copyFixtures(dir);
+        const QString afterglow = music + "/Neon Coast/Night Drive/2-01 Afterglow.flac";
+        for (const QString &folder : {"$RECYCLE.BIN/S-1-5-21/$R0260A0", "System Volume Information", "lost+found"}) {
+            QVERIFY(QDir(music).mkpath(folder));
+            QVERIFY(QFile::copy(afterglow, music + '/' + folder + "/deleted.flac"));
+        }
+        FakeMounts fake;
+        fake.setMounts({{music, "/", "ntfs3", fake.device("sdc1", "FEED-0009")}});
+        Library library(dir.filePath("library.db"));
+        QVERIFY(library.open());
+        Scanner scanner(library, fake.resolver());
+        const ScanResult r = scanner.scan({music});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QCOMPARE(r.files, 12); // as without them
+        QCOMPARE(one(library, "SELECT count(*) FROM tracks WHERE file_name = 'deleted'").toInt(), 0);
+    }
+
     void rescanSkipsUnchangedFiles() {
         if (!m_haveFixtures)
             QSKIP("ffmpeg is not installed");
