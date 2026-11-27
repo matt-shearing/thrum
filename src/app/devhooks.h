@@ -26,7 +26,8 @@ class QQuickWindow;
 //       set:<objectName>.<property>=<value> (any named item, sheets too),
 //       click:<objectName> (press a named button), wait:<ms> (let
 //       background work land), spotifysection:<section> and
-//       spotifyselect:<rows> ("1-4,+6": choose Spotify rows).
+//       spotifyselect:<rows> ("1-4,+6": choose Spotify rows), page:<kind>:<value>
+//       (an artist, album or genre page in Artists & Albums).
 //   THRUM_SCREENSHOT=<file.png>   save the window there, then quit
 //   THRUM_PROFILE=1               print the time to the first frame and, in
 //       advanced mode, how long a jump to the end, a sort and two searches

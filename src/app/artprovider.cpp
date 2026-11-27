@@ -79,7 +79,16 @@ public:
         qint64 number = 0;
         int size = 0;
         QString entry;
-        if (ArtImageProvider::parseEntry(m_id, &entry, &size)) {
+        if (m_id.startsWith(QLatin1String("photo/"))) {
+            // An artist photo the Artists & Albums view found (a file path):
+            // the same path through the entry parser, a picture file to load.
+            QString id = m_id;
+            id.replace(0, 5, QStringLiteral("entry"));
+            if (!ArtImageProvider::parseEntry(id, &entry, &size) || !m_image.load(entry))
+                m_error = QString("No picture");
+            else if (size > 0 && (m_image.width() > size || m_image.height() > size))
+                m_image = m_image.scaled(size, size, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        } else if (ArtImageProvider::parseEntry(m_id, &entry, &size)) {
             if (size <= 0 && m_requested.isValid())
                 size = qMax(m_requested.width(), m_requested.height());
             const NowPlaying::Art art = NowPlaying::resolve(entry, 0, m_db, m_dir);

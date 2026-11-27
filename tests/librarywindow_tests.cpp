@@ -808,14 +808,17 @@ private slots:
         QCOMPARE(player.currentIndex(), 1);
         player.stop();
 
-        // Left goes to the tree; Down and Right open Collections; the list follows.
+        // Left goes to the tree; Down passes Artists & Albums, then Right
+        // opens Collections; the list follows.
         QTest::keyClick(window, Qt::Key_Left);
         QTest::keyClick(window, Qt::Key_Down);
-        QTRY_COMPARE(library.currentNode(), 1);
+        QTRY_COMPARE(library.currentKind(), QString("browse"));
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_COMPARE(library.currentNode(), 2);
         QTest::keyClick(window, Qt::Key_Right);
-        QVERIFY(library.tree()->isExpanded(1));
+        QVERIFY(library.tree()->isExpanded(2));
         QTest::keyClick(window, Qt::Key_Left);
-        QVERIFY(!library.tree()->isExpanded(1));
+        QVERIFY(!library.tree()->isExpanded(2));
 
         // The header: a click sorts, a drag on a column's edge resizes it.
         auto *header = window->findChild<QQuickItem *>("trackHeader");
@@ -939,8 +942,8 @@ private slots:
         QTRY_VERIFY(library.ready());
         QTRY_VERIFY(w.find("advancedView"));
 
-        // Ctrl+K opens the palette; an artist's name and Enter go to that
-        // artist in the tree.
+        // Ctrl+K opens the palette; an artist's name and Enter open that
+        // artist's page in Artists & Albums.
         QObject *palette = w.find("commandPalette");
         QVERIFY(palette);
         QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier);
@@ -952,6 +955,11 @@ private slots:
         QCOMPARE(library.palette()->get(0).value("kind").toString(), QString("artist"));
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_VERIFY(!palette->property("opened").toBool());
+        QTRY_COMPARE(library.currentKind(), QString("browse"));
+        QTRY_COMPARE(w.find("browsePageTitle")->property("text").toString(), QString("Artist 3"));
+        QVERIFY(w.find("browseView")->property("visible").toBool());
+        // Back to the list for the rest: the artist in the tree.
+        library.showArtist(4);
         QCOMPARE(library.tree()->key(library.currentNode()), QString("artist:4"));
         QCOMPARE(library.tracks()->count(), 60);
 

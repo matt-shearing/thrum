@@ -29,6 +29,7 @@ same list, and look in the menu bar: every entry shows its key beside it.
 | `[` `]` | Previous or next radio channel, while a station plays |
 | `/` or `Ctrl+F` | Search the library (opens it from the deck) |
 | `Ctrl+B` `G` `I` | The column browser, the album grid, the sidebar (opens the library from the deck) |
+| `A` | Artists & Albums: artists, albums and genres as pictures, each with its own page |
 | `Ctrl+K` | The command palette: any command, artist, album or track by name |
 | `Ctrl+J` | Auto-DJ on or off |
 | `Ctrl+,` | Settings |

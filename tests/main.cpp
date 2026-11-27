@@ -15,6 +15,7 @@ int runQueryTests(int argc, char **argv);
 int runPaletteTests(int argc, char **argv);
 int runWatcherTests(int argc, char **argv);
 int runLibraryWindowTests(int argc, char **argv);
+int runBrowseTests(int argc, char **argv);
 int runMaskTests(int argc, char **argv);
 int runTidyTests(int argc, char **argv);
 int runPlaylistTests(int argc, char **argv);
@@ -68,6 +69,8 @@ int main(int argc, char **argv) {
         failures += runWatcherTests(argc, argv);
     if (wanted("window"))
         failures += runLibraryWindowTests(argc, argv);
+    if (wanted("browse"))
+        failures += runBrowseTests(argc, argv);
     if (wanted("mask"))
         failures += runMaskTests(argc, argv);
     if (wanted("tidy"))

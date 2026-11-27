@@ -225,6 +225,8 @@ MenuBar {
         Entry { text: qsTr("Micro player"); command: "micro-player"; keys: "Ctrl+Shift+M" }
         Entry { text: qsTr("Fullscreen"); command: "fullscreen"; keys: "F11" }
         Line {}
+        Entry { objectName: "menuArtists"; text: qsTr("Artists & Albums"); command: "artists"; keys: "A"
+                markStyle: "radio"; marked: bar.window.advanced && library.currentKind === "browse" }
         Entry { objectName: "menuBrowser"; text: qsTr("Column browser"); command: "browser"; keys: "Ctrl+B"
                 markStyle: "check"; marked: bar.window.advanced && bar.prefs.browserVisible }
         Entry { objectName: "menuGrid"; text: qsTr("Album grid"); command: "grid"; keys: "G"

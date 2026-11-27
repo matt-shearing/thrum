@@ -1,4 +1,9 @@
 {
+  "%n albums": { "one": "%n album", "other": "%n albums" },
+  "%n artists": { "one": "%n artist", "other": "%n artists" },
+  "%n discs": { "one": "%n disc", "other": "%n discs" },
+  "%n min": { "one": "%n min", "other": "%n min" },
+  "%n hr": { "one": "%n hr", "other": "%n hr" },
   "Saved %n tracks to %1": { "one": "Saved %n track to %1", "other": "Saved %n tracks to %1" },
   "…and %n more": { "one": "…and %n more", "other": "…and %n more" },
   "%n tracks": { "one": "%n track", "other": "%n tracks" },

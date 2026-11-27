@@ -158,6 +158,12 @@ void DevHooks::runDemo() {
         else if (verb == "action")
             // Any palette action: edit-tags, organise, undo-history, audit:<id>...
             QMetaObject::invokeMethod(m_window, "runAction", Q_ARG(QVariant, arg));
+        else if (verb == "page")
+            // page:<artist|album|genre>:<name or id> opens a page in Artists & Albums.
+            QMetaObject::invokeMethod(m_window, "openBrowse", Q_ARG(QVariant, arg.section(':', 0, 0)),
+                                      Q_ARG(QVariant, arg.section(':', 0, 0) == "album"
+                                                          ? QVariant(arg.section(':', 1).toLongLong())
+                                                          : QVariant(arg.section(':', 1))));
         else if (verb == "mask")
             m_library->organiser()->setMask(arg), m_library->organiser()->replan();
         else if (verb == "tagset")

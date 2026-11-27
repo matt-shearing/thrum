@@ -29,6 +29,7 @@ class PlayRecorder;
 #include "devicescontroller.h"
 #include "webcontroller.h"
 #include "aboutcontroller.h"
+#include "browsecontroller.h"
 class Job;
 class Library;
 #include "watcher.h"
@@ -90,6 +91,8 @@ class LibraryController : public QObject {
     Q_PROPERTY(WebController *web READ web CONSTANT)
     // The sidebar's About the artist and album (aboutcontroller.h).
     Q_PROPERTY(AboutController *about READ about CONSTANT)
+    // The Artists & Albums view's lists and pages (browsecontroller.h).
+    Q_PROPERTY(BrowseController *browse READ browse CONSTANT)
     Q_PROPERTY(NasController *nas READ nas CONSTANT)
     // Phase 6: device sync profiles.
     Q_PROPERTY(DevicesController *devices READ devices CONSTANT)
@@ -108,6 +111,7 @@ public:
     PlayRecorder *recorder() const { return m_recorder; }
     WebController *web() const { return m_web; }
     AboutController *about() const { return m_about; }
+    BrowseController *browse() const { return m_browse; }
     NasController *nas() const { return m_nas; }
     DevicesController *devices() const { return m_devices; }
     // Watching mounts (MountMonitor) checks volumes on a worker thread
@@ -213,12 +217,22 @@ public:
     Q_INVOKABLE qint64 firstTrackOfAlbum(qint64 albumId) const;
     // Plays an album from its first track (the grid's Enter).
     Q_INVOKABLE int playAlbum(qint64 albumId);
+    // Tracks by id, for the Artists & Albums view: play them from start
+    // (shuffled first when asked), put them next in line, or add them to
+    // the end of Now Playing. Each returns how many tracks went.
+    Q_INVOKABLE int playTrackIds(const QVariantList &ids, int start = 0, bool shuffle = false);
+    Q_INVOKABLE int queueTrackIds(const QVariantList &ids);
+    Q_INVOKABLE int appendTrackIds(const QVariantList &ids);
 
     // Going to things, for the palette and the grid. Each chooses the tree
     // node (opening its parents), clears the search and the column browser,
     // and returns the node's row, or -1.
     Q_INVOKABLE int showArtist(qint64 artistId);
     Q_INVOKABLE int showAlbum(qint64 albumId);
+    // The Artists & Albums view's "Show in the track list": kind is
+    // "artist" (an artist key, shown under Album Artist), "album" (an id),
+    // "genre" (a name) or "track" (an id). Returns the node's row, or -1.
+    Q_INVOKABLE int showInList(const QString &kind, const QVariant &value);
     // Selects the track in the list, widening the list only as far as needed
     // (browser, then search, then Entire Library). Returns its row, or -1.
     Q_INVOKABLE int showTrack(qint64 trackId);
@@ -372,6 +386,7 @@ private:
     PlayRecorder *m_recorder = nullptr;
     WebController *m_web = nullptr;
     AboutController *m_about = nullptr;
+    BrowseController *m_browse = nullptr;
     NasController *m_nas = nullptr;
     DevicesController *m_devices = nullptr;
     FolderPicker m_reportPicker;

@@ -11,7 +11,7 @@ include(src/cli/cli.pri)
 INCLUDEPATH += src/app
 
 HEADERS += \
-    src/app/albumgridmodel.h \
+    src/app/albumgridmodel.h src/app/browsecontroller.h \
     src/app/appearance.h \
     src/app/levelsfeed.h \
     src/app/nowplaying.h \
@@ -48,7 +48,7 @@ HEADERS += \
     src/app/aboutcontroller.h
 
 SOURCES += \
-    src/app/albumgridmodel.cpp \
+    src/app/albumgridmodel.cpp src/app/browsecontroller.cpp \
     src/app/appearance.cpp \
     src/app/levelsfeed.cpp \
     src/app/nowplaying.cpp \

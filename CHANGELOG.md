@@ -5,6 +5,17 @@ until 0.4.0, so the entries before it use the old name.
 
 ## Unreleased
 
+- **Artists & Albums: browse the library like a streaming app.** A new view
+  (second in the tree, **View → Artists & Albums**, or `A`) shows every
+  artist as a round photo, every album as a cover, and every genre as a
+  tile, sorted by name, most played, recently played or recently added,
+  with an A–Z jump and a size control. Each has its own page: an artist's
+  photo, Play, Shuffle, Play next and Add to Now Playing, their most-played
+  tracks, albums, loose tracks and the albums they appear on; an album's
+  cover, tracks and genres; a genre's artists and albums. Podcasts and
+  talks are left out unless you tick **Podcasts and talks**. Artist photos
+  come from Wikipedia, one at a time in the background. The command palette
+  now opens artist and album pages.
 - **Thrum plays Spotify itself.** With the session helper installed, a
   Spotify track plays through Thrum's own engine instead of on
   spotify_player's Connect device, at 320 kbps. The visualisers move, and

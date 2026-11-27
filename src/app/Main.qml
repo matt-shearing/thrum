@@ -294,6 +294,7 @@ ApplicationWindow {
         p.addAction("search", qsTr("Search the library"), ["find", "filter"], "/")
         p.addAction("browser", qsTr("Show or hide the column browser"), ["genre", "facets", "filters", "columns"], "Ctrl+B")
         p.addAction("grid", qsTr("Show albums as a grid of covers"), ["album", "art", "covers", "grid"], "G")
+        p.addAction("artists", qsTr("Artists & Albums: browse artists, albums and genres"), ["artist", "artists", "albums", "genres", "browse"], "A")
         p.addAction("info", qsTr("Show or hide the info panel"), ["details", "properties", "tags"], "I")
         p.addAction("add-folder", qsTr("Add a folder to the library…"), ["open", "import", "scan"], "O")
         p.addAction("rescan", qsTr("Rescan the library"), ["scan", "refresh", "update"], "F5")
@@ -571,7 +572,7 @@ ApplicationWindow {
                         "volume-up": "volume", "volume-down": "volume", "shuffle": "reorder", "repeat": "reorder",
                         "queue-selection": "add", "append-selection": "add", "play-selection": "play",
                         "advanced": "library", "search": "library", "settings-appearance": "settings",
-                        "view-library": "library", "browser": "library", "grid": "library", "info": "library",
+                        "view-library": "library", "artists": "library", "browser": "library", "grid": "library", "info": "library",
                         "lyrics": "library", "entire": "library", "now-playing": "library",
                         "library-add-folder": "settings", "open-folder": "settings",
                         "seek-back": "seek", "seek-forward": "seek",
@@ -635,6 +636,7 @@ ApplicationWindow {
             Qt.openUrlExternally("https://github.com/matt-shearing/thrum/blob/main/docs/mediamonkey-import.md")
             break
         case "search": setAdvanced(true); if (advancedLoader.item) advancedLoader.item.focusSearch(); break
+        case "artists": openBrowse("", null); break
         case "browser": toggleBrowser(); break
         case "grid": toggleGrid(); break
         case "info": toggleInfo(); break
@@ -737,6 +739,12 @@ ApplicationWindow {
         }
     }
 
+    // Artists & Albums (BrowseView.qml), at its home or at a page.
+    function openBrowse(kind, value) {
+        setAdvanced(true)
+        if (advancedLoader.item) advancedLoader.item.openBrowse(kind, value)
+    }
+
     function showInList() {
         setAdvanced(true)
         if (prefs.gridVisible) prefs.gridVisible = false
@@ -746,8 +754,9 @@ ApplicationWindow {
     Connections {
         target: commandPalette
         function onActionTriggered(id) { win.runAction(id) }
-        function onArtistActivated(artistId, name) { win.showInList(); library.showArtist(artistId) }
-        function onAlbumActivated(albumId, title, albumArtist) { win.showInList(); library.showAlbum(albumId) }
+        // Artists and albums open their pages in Artists & Albums.
+        function onArtistActivated(artistId, name) { win.openBrowse("artist", name) }
+        function onAlbumActivated(albumId, title, albumArtist) { win.openBrowse("album", albumId) }
         function onTrackActivated(trackId) { win.showInList(); library.showTrack(trackId) }
         function onSearchRequested(text) {
             win.setAdvanced(true)
@@ -805,6 +814,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+B"; context: Qt.ApplicationShortcut; enabled: !win.sheetOpen; onActivated: win.runAction("browser") }
     Shortcut { sequence: "I"; context: Qt.ApplicationShortcut; enabled: !win.sheetOpen; onActivated: win.runAction("info") }
     Shortcut { sequence: "G"; context: Qt.ApplicationShortcut; enabled: !win.sheetOpen; onActivated: win.runAction("grid") }
+    Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: !win.sheetOpen && win.may("library"); onActivated: win.runAction("artists") }
     Shortcut { sequence: "Ctrl+K"; context: Qt.ApplicationShortcut; enabled: !win.sheetOpen; onActivated: palette.toggle() }
     // Phase 2: tags, organise, undo.
     Shortcut { sequence: "Ctrl+E"; context: Qt.ApplicationShortcut; enabled: !win.sheetOpen && win.advanced; onActivated: win.runAction("edit-tags") }
@@ -1197,6 +1207,7 @@ ApplicationWindow {
                             ["Ctrl+K", qsTr("Command palette")],
                             ["Ctrl+B", qsTr("Show or hide the column browser")],
                             ["G", qsTr("Album covers or the track list")],
+                            ["A", qsTr("Artists & Albums")],
                             ["I", qsTr("Show or hide the info panel")]
                         ]],
                         [qsTr("Tags and files"), [

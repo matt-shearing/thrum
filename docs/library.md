@@ -99,6 +99,50 @@ window size for each.
 
 ![The command palette over the library](command-palette-live.png)
 
+### Artists & Albums
+
+**Artists & Albums**, second in the tree (or **View → Artists & Albums**,
+or `A`), shows the library as pictures, the way a streaming app does.
+
+- **Artists**, **Albums** and **Genres** across the top choose what the
+  grid shows. **Sort** orders it: by name, most tracks, most played,
+  recently played or recently added (albums also by artist and by year).
+  When the grid is by name, the letters down the right jump to that letter.
+  The search box filters the grid by name. `−` and `+` change the size of
+  the pictures.
+- An artist is the album artist, else the track's artist, so an album's
+  guest singers don't each become an artist. Names that differ only in
+  case count as one. Files with no artist tag at all come last, as
+  **Unknown artist**.
+- **Podcasts and talks** is off at first, so sermons, lectures and podcast
+  episodes stay out of the grid. Tick it to include them.
+- **Click a tile** to open its page; **double-click** to play it;
+  **right-click** for Play, Shuffle, Play next, Add to Now Playing and Show
+  in the track list.
+- **An artist's page** has the artist's photo, then **Play**, **Shuffle**,
+  **Play next** and **Add to Now Playing** for everything by them, their
+  most-played tracks, their albums newest first, tracks with no album, and
+  **Appears on** (other people's albums they sing or play on).
+- **An album's page** has the cover, the artist (click it for their page),
+  the year, the length, its genres (click one for its page) and the
+  tracks. Double-click a track to play the album from it.
+- **A genre's page** has its artists and its albums.
+- **Show in the track list** opens the same tracks in the tree and the
+  list (Album Artist, Album or Genre), to sort them, edit their tags or
+  organise them.
+- **Back**, `Backspace`, `Esc`, `Alt+Left` or the mouse's back button
+  returns to the page before.
+
+Artist photos come from Wikipedia, found through MusicBrainz and Wikidata,
+the same way as the sidebar's About the artist. Thrum looks up one artist
+at a time in the background, the open page first, and only while
+**Look things up online** is on (Settings → Appearance → Layout). Each
+artist is looked up once; **Find a photo again** on an artist's page asks
+again. Until a photo comes, an artist shows the cover of one of their
+albums.
+
+The command palette (`Ctrl+K`) opens an artist's or an album's page.
+
 ### The Art column
 
 Every track list starts with a small cover of the track's album: the

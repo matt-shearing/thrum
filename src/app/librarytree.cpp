@@ -142,6 +142,13 @@ QVector<LibraryTree::Node> LibraryTree::topLevel() const {
             entire.count = q.value(0).toLongLong();
     }
     out << entire;
+    // Artists, albums and genres as pictures with pages (BrowseView.qml).
+    Node browse;
+    browse.key = "browse";
+    browse.kind = "browse";
+    browse.label = tr("Artists & Albums");
+    browse.where = "0";
+    out << browse;
     group("collections", tr("Collections"));
     group("artists", tr("Artist"));
     group("albumartists", tr("Album Artist"));

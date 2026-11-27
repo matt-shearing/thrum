@@ -31,6 +31,8 @@
 #include <QSet>
 #include <QSqlError>
 #include <QProcess>
+#include <QRandomGenerator>
+#include <algorithm>
 #include <QSqlQuery>
 
 LibraryController::LibraryController(const QString &databasePath, QObject *parent)
@@ -79,6 +81,7 @@ LibraryController::LibraryController(const QString &databasePath, QObject *paren
     m_recorder = new PlayRecorder(m_path, this);
     m_web = new WebController(this);
     m_about = new AboutController(this);
+    m_browse = new BrowseController(this);
     m_nas = new NasController(this);
     m_devices = new DevicesController(this);
     connect(m_devices, &DevicesController::message, this, &LibraryController::toast);
@@ -688,6 +691,63 @@ int LibraryController::playAlbum(qint64 albumId) {
     return m_player->playTracks(tracks, 0);
 }
 
+static QVector<qint64> idsOf(const QVariantList &list) {
+    QVector<qint64> ids;
+    ids.reserve(list.size());
+    for (const QVariant &v : list)
+        if (v.toLongLong() > 0)
+            ids << v.toLongLong();
+    return ids;
+}
+
+int LibraryController::playTrackIds(const QVariantList &list, int start, bool shuffle) {
+    if (!m_player || !activate())
+        return 0;
+    QVector<qint64> ids = idsOf(list);
+    if (ids.isEmpty())
+        return 0;
+    start = qBound(0, start, int(ids.size()) - 1);
+    if (shuffle) {
+        std::shuffle(ids.begin(), ids.end(), *QRandomGenerator::global());
+        start = 0;
+    } else if (ids.size() > maxPlayNow) {
+        ids = ids.mid(start, maxPlayNow);
+        start = 0;
+    }
+    const qint64 first = ids.value(start);
+    const QVector<TrackListModel::Row> rows = m_tracks.rowsForIds(ids.mid(0, maxPlayNow));
+    QList<int> kept;
+    const QList<Playlist::Track> tracks = toPlaylist(rows, &kept);
+    if (tracks.isEmpty()) {
+        setMessage(tr("Those tracks are offline"));
+        return 0;
+    }
+    // The chosen track's place once offline tracks have dropped out.
+    int at = 0;
+    for (int i = 0; i < kept.size(); ++i)
+        if (rows[kept[i]].id == first) {
+            at = i;
+            break;
+        }
+    return m_player->playTracks(tracks, at);
+}
+
+int LibraryController::queueTrackIds(const QVariantList &list) {
+    if (!m_player || !activate())
+        return 0;
+    const int n = m_player->queueNext(toPlaylist(m_tracks.rowsForIds(idsOf(list).mid(0, maxPlayNow))));
+    setMessage(tr("%n tracks will play next", "", n));
+    return n;
+}
+
+int LibraryController::appendTrackIds(const QVariantList &list) {
+    if (!m_player || !activate())
+        return 0;
+    const int n = m_player->appendTracks(toPlaylist(m_tracks.rowsForIds(idsOf(list).mid(0, maxPlayNow))));
+    setMessage(tr("%n tracks added to Now Playing", "", n));
+    return n;
+}
+
 void LibraryController::setSearch(const QString &text) {
     m_tracks.setFilter(text);
     emit searchSet(text);
@@ -719,6 +779,44 @@ int LibraryController::showAlbum(qint64 albumId) {
     if (!m_tracks.filter().isEmpty())
         setSearch({});
     const int row = m_tree.reveal({"albums", letter, QString("%1/album:%2").arg(letter).arg(albumId)});
+    if (row >= 0)
+        selectNode(row);
+    return row;
+}
+
+int LibraryController::showInList(const QString &kind, const QVariant &value) {
+    if (!activate())
+        return -1;
+    if (kind == "album")
+        return showAlbum(value.toLongLong());
+    if (kind == "track") {
+        // The track's album, so the list around it makes sense.
+        QSqlQuery q(m_library->db());
+        q.prepare("SELECT album_id FROM tracks WHERE id = ?");
+        q.addBindValue(value.toLongLong());
+        if (q.exec() && q.next() && q.value(0).toLongLong() > 0)
+            showAlbum(q.value(0).toLongLong());
+        else
+            selectNode(0);
+        return showTrack(value.toLongLong()) >= 0 ? m_currentNode : -1;
+    }
+    QStringList path;
+    if (kind == "artist") {
+        path = {"albumartists", "albumartist:" + value.toString().toLower()};
+    } else if (kind == "genre") {
+        QSqlQuery q(m_library->db());
+        q.prepare("SELECT id FROM genres WHERE name = ? COLLATE NOCASE");
+        q.addBindValue(value.toString());
+        if (!q.exec() || !q.next())
+            return -1;
+        path = {"genres", "genre:" + q.value(0).toString()};
+    } else {
+        return -1;
+    }
+    m_browser.clear();
+    if (!m_tracks.filter().isEmpty())
+        setSearch({});
+    const int row = m_tree.reveal(path);
     if (row >= 0)
         selectNode(row);
     return row;

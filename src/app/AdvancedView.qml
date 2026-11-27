@@ -48,7 +48,15 @@ FocusScope {
     // Spotify (SpotifyView.qml) when it is switched on.
     readonly property bool spotifyNode: library.currentKind === "spotify"
     readonly property bool radioNode: library.currentKind === "radio" || library.currentKind === "radiogroup"
-    readonly property bool special: nowPlaying || duplicatesNode || playlistNode || spotifyNode || radioNode
+    // Artists & Albums (BrowseView.qml); the search box filters its grid.
+    readonly property bool browseNode: library.currentKind === "browse"
+    // The search box filters Artists & Albums by name, and holds the track
+    // list's search everywhere else: each gets its own text back.
+    onBrowseNodeChanged: {
+        if (browseNode) search.text = ""
+        else if (search.text !== library.tracks.filter) { search.text = library.tracks.filter; typing.stop() }
+    }
+    readonly property bool special: nowPlaying || duplicatesNode || playlistNode || spotifyNode || radioNode || browseNode
     // Party mode locks changing playlists.
     readonly property bool playlistsLocked: library.dj.partyOn && !library.dj.allowed("edit-playlists")
     readonly property bool showingBrowser: browserVisible && !special
@@ -79,12 +87,24 @@ FocusScope {
         if (nowPlaying) nowPlayingList.forceActiveFocus()
         else if (duplicatesNode) duplicatesView.forceActiveFocus()
         else if (radioNode) radioView.focusGrid()
+        else if (browseNode) browseView.focusList()
         else if (playlistNode) playlistView.forceActiveFocus()
         else if (spotifyNode) spotifyView.focusList()
         else if (showingGrid) grid.forceActiveFocus()
         else table.forceActiveFocus()
     }
     function focusTree() { tree.forceActiveFocus() }
+    // Artists & Albums, at its home page or at an artist ("artist", name)
+    // or an album ("album", id).
+    function openBrowse(kind, value) {
+        const row = library.tree.reveal(["browse"])
+        if (row >= 0 && library.currentNode !== row) library.selectNode(row)
+        if (kind === "artist") browseView.openArtist(value)
+        else if (kind === "album") browseView.openAlbum(value)
+        else if (kind === "genre") browseView.openGenre(value)
+        else browseView.home()
+        browseView.focusPage()
+    }
     function focusBrowser() { if (showingBrowser) browserPanes.focusPane(0) }
     // A collection shows its own columns; the window keeps the others.
     property var collectionId: library.currentKind === "collection" ? library.tree.value(library.currentNode) : 0
@@ -226,7 +246,7 @@ FocusScope {
                     selectionColor: theme.c.selection
                     selectedTextColor: theme.c.bright_foreground
                     clip: true
-                    onTextChanged: if (!view.spotifyNode) typing.restart()
+                    onTextChanged: if (!view.spotifyNode && !view.browseNode) typing.restart()
                     Keys.onPressed: (event) => {
                         if (event.key === Qt.Key_Escape) {
                             if (search.text !== "") search.text = ""
@@ -236,6 +256,7 @@ FocusScope {
                             typing.stop()
                             // On the Spotify node the box searches Spotify.
                             if (view.spotifyNode) view.focusSpotifySearch(search.text.trim())
+                            else if (view.browseNode) view.focusList()
                             else {
                                 library.tracks.filter = search.text
                                 view.focusList()
@@ -252,6 +273,7 @@ FocusScope {
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
                         text: view.spotifyNode ? qsTr("Search Spotify  (Enter)")
+                            : view.browseNode ? qsTr("Filter by name  (/)")
                             : view.spotifyScopes && spotify.blendSearch ? qsTr("Search the library and Spotify  (/)")
                             : qsTr("Search  (/)   words, artist:name, year:1990..1999, rating:4..")
                         font.pixelSize: 13
@@ -482,6 +504,17 @@ FocusScope {
                         // Chosen Spotify tracks dragged onto a Thrum playlist in the tree.
                         onTracksDragged: (pos) => tree.dragOver(pos)
                         onTracksDropped: (pos) => tree.dropSpotifyAt(pos, spotify.items)
+                    }
+                    BrowseView {
+                        id: browseView
+                        anchors.fill: parent
+                        visible: view.browseNode
+                        filterText: view.browseNode ? search.text : ""
+                        onLeave: view.focusTree()
+                        onShowInList: (kind, value) => {
+                            search.text = ""
+                            if (library.showInList(kind, value) >= 0) view.focusList()
+                        }
                     }
                     RadioView {
                         id: radioView
