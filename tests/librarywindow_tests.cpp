@@ -973,6 +973,81 @@ private slots:
         w.window->close();
     }
 
+    void backAndForwardCrossTheLibrary() {
+        QTemporaryDir dir;
+        {
+            Library library(dir.filePath("library.db"));
+            QVERIFY(library.open());
+            fill(library, dir.path(), 50);
+        }
+        startInAdvancedMode(dir);
+        Window w(dir);
+        QVERIFY(w.load());
+        QTRY_VERIFY(w.library.ready());
+        QTRY_VERIFY(w.find("trackTable"));
+        QObject *advanced = w.find("advancedView");
+        auto *back = qobject_cast<QQuickItem *>(w.find("nav_back"));
+        auto *forward = qobject_cast<QQuickItem *>(w.find("nav_forward"));
+        QVERIFY(advanced && back && forward);
+        const QString startKind = w.library.currentKind();
+        QVERIFY(startKind != "browse");
+        QVERIFY(!back->isEnabled());
+        auto click = [&](QQuickItem *item, Qt::MouseButton button = Qt::LeftButton) {
+            const QPoint at = item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+            QTest::mouseClick(w.window, button, {}, at);
+        };
+        auto title = [&] { return w.find("browsePageTitle")->property("text").toString(); };
+
+        // A search, then an artist's page, then one of the artist's albums.
+        QMetaObject::invokeMethod(advanced, "setSearchText", Q_ARG(QVariant, QVariant(QString("Title 1"))));
+        QVERIFY(QMetaObject::invokeMethod(advanced, "openBrowse", Q_ARG(QVariant, QVariant(QString("artist"))),
+                                          Q_ARG(QVariant, QVariant(QString("Artist 0")))));
+        QTRY_COMPARE(title(), QString("Artist 0"));
+        QTRY_VERIFY(back->isEnabled());
+        QVERIFY(!forward->isEnabled());
+        QObject *browse = w.find("browseView");
+        const QVariantMap artist = w.library.browse()->artist("Artist 0");
+        const QVariantList albums = artist.value("albumList").toList();
+        QVERIFY(!albums.isEmpty());
+        QMetaObject::invokeMethod(browse, "openAlbum", Q_ARG(QVariant, albums.first().toMap().value("id")));
+        QTRY_VERIFY(title() != QString("Artist 0"));
+        const QString albumTitle = title();
+
+        // Back: the artist, then the track list with its search.
+        click(back);
+        QTRY_COMPARE(title(), QString("Artist 0"));
+        click(back);
+        QTRY_COMPARE(w.library.currentKind(), startKind);
+        QCOMPARE(w.library.tracks()->filter(), QString("Title 1"));
+        QTRY_VERIFY(!back->isEnabled());
+        QVERIFY(forward->isEnabled());
+
+        // Forward (Alt+Right), and the mouse's own buttons over the list.
+        QTest::keyClick(w.window, Qt::Key_Right, Qt::AltModifier);
+        QTRY_COMPARE(w.library.currentKind(), QString("browse"));
+        QTRY_COMPARE(title(), QString("Artist 0"));
+        click(forward);
+        QTRY_COMPARE(title(), albumTitle);
+        QVERIFY(!forward->isEnabled());
+        QTest::keyClick(w.window, Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(title(), QString("Artist 0"));
+        QTest::keyClick(w.window, Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(w.library.currentKind(), startKind);
+        QTRY_VERIFY(w.find("trackTable")->property("visible").toBool());
+        click(qobject_cast<QQuickItem *>(w.find("trackTable")), Qt::ForwardButton);
+        QTRY_COMPARE(w.library.currentKind(), QString("browse"));
+        click(qobject_cast<QQuickItem *>(w.find("browseView")), Qt::BackButton);
+        QTRY_COMPARE(w.library.currentKind(), startKind);
+
+        // Going somewhere new from the middle drops the forward steps.
+        QVERIFY(forward->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(advanced, "openBrowse", Q_ARG(QVariant, QVariant(QString("artist"))),
+                                          Q_ARG(QVariant, QVariant(QString("Artist 2")))));
+        QTRY_COMPARE(title(), QString("Artist 2"));
+        QTRY_VERIFY(!forward->isEnabled());
+        w.window->close();
+    }
+
     void paletteBrowserGridAndInfoFromTheKeyboard() {
         QTemporaryDir dir;
         {

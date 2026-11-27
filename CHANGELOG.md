@@ -5,6 +5,9 @@ until 0.4.0, so the entries before it use the old name.
 
 ## Unreleased
 
+- **Back and Forward.** The library has ‹ and › buttons that work like a
+  web browser's, across tree nodes, Artists & Albums pages and searches.
+  `Alt+←` and `Alt+→` and the mouse's side buttons do the same.
 - **Artists & Albums: browse the library like a streaming app.** A new view
   (second in the tree, **View → Artists & Albums**, or `A`) shows every
   artist as a round photo, every album as a cover, and every genre as a

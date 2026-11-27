@@ -130,8 +130,20 @@ or `A`), shows the library as pictures, the way a streaming app does.
 - **Show in the track list** opens the same tracks in the tree and the
   list (Album Artist, Album or Genre), to sort them, edit their tags or
   organise them.
-- **Back**, `Backspace`, `Esc`, `Alt+Left` or the mouse's back button
-  returns to the page before.
+- **Back** (`Backspace` or `Esc` on a page) returns to the page before.
+
+### Back and Forward
+
+The **‹** and **›** buttons at the left of the library's toolbar work like
+a web browser's. `Alt+←` and `Alt+→`, and the mouse's side buttons, do the
+same. They go through every place you visited in the library, in order:
+the tree node, the Artists & Albums page open in it, and the track list's
+search. So after clicking an artist's name in the track list, Back returns
+to the list with its search as it was, and Forward goes to the artist again.
+A search typed in place updates where you are rather than adding a step,
+so Back doesn't replay each keystroke. On the Spotify node, Back goes back
+through Spotify's own pages first. Going somewhere new after going back
+drops the steps ahead, as a browser does. Thrum keeps the last 100 places.
 
 Artist photos come from Wikipedia, found through MusicBrainz and Wikidata,
 the same way as the sidebar's About the artist. Thrum looks up one artist

@@ -13,7 +13,9 @@ import QtQuick.Layouts
 //   genre   Play / Shuffle..., its artists and albums
 //
 // Back (the button, Backspace, Alt+Left or the mouse's back button) returns
-// to the page before. The window's search box filters the home grid.
+// to the page before. In the library window the window's own history does
+// that instead (sharedHistory), so Back and Forward cross between this view
+// and the rest of the library. The window's search box filters the home grid.
 FocusScope {
     id: view
     objectName: "browseView"
@@ -22,6 +24,9 @@ FocusScope {
     signal leave()
     // Show these tracks in the library's track list (leaves this view).
     signal showInList(string kind, var value)
+    // The window keeps the history: back() asks it to go back.
+    property bool sharedHistory: false
+    signal backRequested()
 
     // The pages, oldest first; the last one shows.
     property var stack: [{ kind: "home" }]
@@ -34,7 +39,12 @@ FocusScope {
     property int tileSide: 150
 
     function open(p) { stack = stack.concat([p]); pageFlick.contentY = 0; focusPage() }
-    function back() { if (stack.length > 1) { stack = stack.slice(0, -1); focusPage() } }
+    function back() {
+        if (sharedHistory) backRequested()
+        else if (stack.length > 1) { stack = stack.slice(0, -1); focusPage() }
+    }
+    // A page from the window's history, with the pages under it.
+    function restore(pages, t) { tab = t; stack = pages; pageFlick.contentY = 0; focusPage() }
     function home() { stack = [{ kind: "home" }]; focusPage() }
     function showTab(t) { tab = t; home() }
     function openArtist(name) { open({ kind: "artist", name: name }) }
@@ -210,6 +220,7 @@ FocusScope {
     }
     MouseArea {
         anchors.fill: parent
+        enabled: !view.sharedHistory
         acceptedButtons: Qt.BackButton
         onClicked: view.back()
     }
@@ -234,7 +245,7 @@ FocusScope {
 
             Button {
                 objectName: "browseBack"
-                visible: view.stack.length > 1
+                visible: !view.sharedHistory && view.stack.length > 1
                 text: "‹  " + qsTr("Back")
                 flat: true
                 font.pixelSize: 13
@@ -934,7 +945,7 @@ FocusScope {
                                 Layout.fillWidth: true
                                 row: albumRow.modelData
                                 number: albumRow.modelData.trackNo > 0 ? albumRow.modelData.trackNo : albumRow.index + 1
-                                showArtist: albumRow.modelData.artist !== "" && albumRow.modelData.artist.toLowerCase() !== (view.pageData.artist || "").toLowerCase()
+                                showArtist: (albumRow.modelData.artist || "") !== "" && albumRow.modelData.artist.toLowerCase() !== (view.pageData.artist || "").toLowerCase()
                                 rows: albumRow.tracks
                             }
                         }

@@ -49,6 +49,7 @@ instead of the playlist, and these keys work too.
 
 | Key | Does |
 | --- | --- |
+| `Alt+←` `Alt+→` | Back or forward through the places you visited: tree nodes, Artists & Albums pages and searches (the ‹ › buttons, or the mouse's side buttons) |
 | `/` or `Ctrl+F` | Search. `Esc` clears the search; `Enter` or `↓` goes to the list |
 | `↑` `↓` `Page Up` `Page Down` `Home` `End` | Move through the tree or the list |
 | `→` `←` in the tree | Open or close a node, or step into it or out to its parent |

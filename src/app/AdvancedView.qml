@@ -97,15 +97,101 @@ FocusScope {
     // Artists & Albums, at its home page or at an artist ("artist", name)
     // or an album ("album", id).
     function openBrowse(kind, value) {
+        // One step in the history, not the node and then the page.
+        navigating = true
         const row = library.tree.reveal(["browse"])
         if (row >= 0 && library.currentNode !== row) library.selectNode(row)
         if (kind === "artist") browseView.openArtist(value)
         else if (kind === "album") browseView.openAlbum(value)
         else if (kind === "genre") browseView.openGenre(value)
         else browseView.home()
+        navigating = false
+        recordPlace()
         browseView.focusPage()
     }
     function focusBrowser() { if (showingBrowser) browserPanes.focusPane(0) }
+    // Back and Forward, as in a web browser: every place visited in this
+    // window (a tree node, the Artists & Albums page open in it, the track
+    // list's search) in order. A search typed in place updates the place
+    // rather than adding one, so Back skips the keystrokes.
+    property var history: []
+    property int historyIndex: -1
+    property bool navigating: false
+    readonly property bool canGoBack: historyIndex > 0 || (spotifyNode && spotify.canGoBack)
+    readonly property bool canGoForward: historyIndex >= 0 && historyIndex < history.length - 1
+    function nodePath(row) {
+        const keys = []
+        for (let r = row; r >= 0; r = library.tree.parentRow(r)) keys.unshift(library.tree.key(r))
+        return keys
+    }
+    function currentPlace() {
+        const browse = library.currentKind === "browse"
+        return { path: nodePath(library.currentNode),
+                 pages: browse ? browseView.stack : null,
+                 tab: browse ? browseView.tab : "",
+                 filter: browse ? "" : library.tracks.filter }
+    }
+    function samePlace(a, b) {
+        return JSON.stringify(a.path) === JSON.stringify(b.path) && JSON.stringify(a.pages) === JSON.stringify(b.pages)
+            && a.tab === b.tab
+    }
+    function recordPlace() {
+        if (navigating || library.currentNode < 0) return
+        const p = currentPlace()
+        const now = historyIndex >= 0 ? history[historyIndex] : null
+        if (now && samePlace(now, p)) {
+            if (now.filter !== p.filter) { const h = history.slice(); h[historyIndex] = p; history = h }
+            return
+        }
+        let h = history.slice(0, historyIndex + 1).concat([p])
+        if (h.length > 100) h = h.slice(h.length - 100)
+        history = h
+        historyIndex = h.length - 1
+    }
+    function goTo(index) {
+        if (index < 0 || index >= history.length) return
+        const p = history[index]
+        navigating = true
+        historyIndex = index
+        const row = library.tree.reveal(p.path)
+        if (row >= 0 && library.currentNode !== row) library.selectNode(row)
+        if (p.pages) browseView.restore(p.pages, p.tab)
+        else if (library.tracks.filter !== p.filter) setSearchText(p.filter)
+        navigating = false
+        focusList()
+    }
+    function goBack() {
+        // Spotify keeps its own pages; Back walks those first.
+        if (spotifyNode && spotify.canGoBack) { spotify.back(); return }
+        goTo(historyIndex - 1)
+    }
+    function goForward() { goTo(historyIndex + 1) }
+    Connections {
+        target: library
+        function onCurrentNodeChanged() { view.recordPlace() }
+    }
+    Connections {
+        target: library.tracks
+        function onFilterChanged() { view.recordPlace() }
+    }
+    Shortcut {
+        sequences: ["Alt+Left", "Back"]
+        enabled: view.visible
+        onActivated: view.goBack()
+    }
+    Shortcut {
+        sequences: ["Alt+Right", "Forward"]
+        enabled: view.visible
+        onActivated: view.goForward()
+    }
+    // The mouse's side buttons, anywhere in the window.
+    MouseArea {
+        anchors.fill: parent
+        z: -1
+        acceptedButtons: Qt.BackButton | Qt.ForwardButton
+        onClicked: (mouse) => { if (mouse.button === Qt.BackButton) view.goBack(); else view.goForward() }
+    }
+
     // A collection shows its own columns; the window keeps the others.
     property var collectionId: library.currentKind === "collection" ? library.tree.value(library.currentNode) : 0
     property string globalColumns: ""
@@ -150,6 +236,7 @@ FocusScope {
     onColumnsChanged: restoreSavedColumns()
     Component.onCompleted: {
         restoreSavedColumns()
+        recordPlace()
         // Built in the background while the deck shows: the keys stay there.
         if (visible) focusList()
     }
@@ -200,6 +287,29 @@ FocusScope {
             Layout.bottomMargin: 6
             spacing: 6
 
+            // Back and Forward through the places visited.
+            Repeater {
+                model: [
+                    { id: "back", glyph: "‹", tip: qsTr("Back (Alt+Left)") },
+                    { id: "forward", glyph: "›", tip: qsTr("Forward (Alt+Right)") }
+                ]
+                Button {
+                    required property var modelData
+                    objectName: "nav_" + modelData.id
+                    text: modelData.glyph
+                    flat: true
+                    font.pixelSize: 22
+                    implicitWidth: 34
+                    implicitHeight: 34; topInset: 0; bottomInset: 0
+                    leftPadding: 0; rightPadding: 0
+                    enabled: modelData.id === "back" ? view.canGoBack : view.canGoForward
+                    focusPolicy: Qt.NoFocus
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: modelData.tip
+                    onClicked: modelData.id === "back" ? view.goBack() : view.goForward()
+                }
+            }
             Button {
                 text: qsTr("Add folder…")
                 flat: true
@@ -510,6 +620,10 @@ FocusScope {
                         anchors.fill: parent
                         visible: view.browseNode
                         filterText: view.browseNode ? search.text : ""
+                        sharedHistory: true
+                        onBackRequested: view.goBack()
+                        onStackChanged: view.recordPlace()
+                        onTabChanged: view.recordPlace()
                         onLeave: view.focusTree()
                         onShowInList: (kind, value) => {
                             search.text = ""

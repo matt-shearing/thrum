@@ -1269,6 +1269,7 @@ ApplicationWindow {
                             ["Ctrl+B", qsTr("Show or hide the column browser")],
                             ["G", qsTr("Album covers or the track list")],
                             ["A", qsTr("Artists & Albums")],
+                            ["Alt+← →", qsTr("Back or forward through the places you visited")],
                             ["I", qsTr("Show or hide the info panel")]
                         ]],
                         [qsTr("Tags and files"), [
