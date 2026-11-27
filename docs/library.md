@@ -161,6 +161,36 @@ asks Spotify about them:
   marked Spotify; a click opens the album in the Spotify view.
 - An artist you have no tracks by still gets a page, from Spotify alone.
 
+**More ways in.** Artists & Albums has five tabs:
+
+- **Home** has shelves: Recently added, Jump back in (played lately),
+  Your top artists, Rediscover (albums you played a lot but not for six
+  months), Never played, and Something different (a random handful).
+- **Artists**, **Albums** and **Genres** as above.
+- **Years** has a tile per decade; a decade's page lists its albums, newest
+  first, with Play and Shuffle.
+
+On an artist's page, **Albums** shows every album as a cover: yours first,
+then Spotify's that you don't have, marked Spotify. Two rows show at first;
+**Show all** lists the rest. **Artist mix** plays the artist shuffled with
+tracks by similar artists from your library, and **Similar in your library**
+lists those artists (found by the genres they share). An album's page ends
+with **More by** the same artist.
+
+**Right-click menus.** An artist's name anywhere offers Go to the artist,
+Play all, Shuffle all, Artist mix, Play next, Add to Now Playing, Show in the
+track list and Search Spotify. Tracks in the track list and in playlists add
+Go to the artist and Go to the album; the album grid adds Play next, Add to
+Now Playing, Open the album's page and Go to the artist; Spotify albums on an
+artist's page offer Open, Play, Play next and Add to Now Playing.
+
+**Artists spelt more than one way.** When the same artist is filed under
+different spellings ("Balance and Composure" and "Balance And Composure",
+"The Bled" and "Bled", "AC/DC" and "Ac/Dc"), the Artists tab says so.
+**Review and merge…** lists them; choose the spelling to keep (or type
+another) and press **Merge**, which writes it into those tracks' album artist
+tag, and their artist tag where it was one of the spellings. Ctrl+Z undoes it.
+
 ### The Art column
 
 Every track list starts with a small cover of the track's album: the

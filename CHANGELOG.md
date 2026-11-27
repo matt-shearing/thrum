@@ -23,6 +23,16 @@ until 0.4.0, so the entries before it use the old name.
   tracks show with your own copy (and its format) where you have one and a
   Spotify mark where you don't, and their albums you don't have appear under
   More on Spotify.
+- **Home and Years tabs.** Home has shelves of recently added, recently
+  played, top artists, albums to rediscover, never played and a random pick;
+  Years has a page per decade.
+- **Artist pages show every album as a cover**, yours then Spotify's, with
+  Show all; plus Artist mix, Similar in your library, and More by on album
+  pages.
+- **Right-click menus that go places**: on any artist's name, and Go to the
+  artist and Go to the album on tracks, playlist entries and album tiles.
+- **Merge artists spelt more than one way**, from the Artists tab, written
+  into the tags as one undoable change.
 - **Scans skip a disk's housekeeping folders.** `$RECYCLE.BIN`, `RECYCLER`,
   `System Volume Information`, `lost+found`, `found.000`, `.Trash-*` and
   `$AVG*` are never scanned, so adding a whole drive no longer brings in
