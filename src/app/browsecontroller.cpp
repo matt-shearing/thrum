@@ -4,6 +4,8 @@
 #include "http.h"
 #include "library.h"
 #include "librarycontroller.h"
+#include "job.h"
+#include "tagwriter.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -13,6 +15,8 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QPointer>
+#include <QRandomGenerator>
+#include <algorithm>
 #include <QRegularExpression>
 #include <QSqlQuery>
 #include <QThread>
@@ -404,6 +408,216 @@ QVariantList BrowseController::genreTrackIds(const QString &name) const {
         while (q.next())
             out << q.value(0).toLongLong();
     return out;
+}
+
+// ---- Similar artists, mixes, home, decades ----------------------------------------
+
+QVariantList BrowseController::similarArtists(const QString &name, int limit) const {
+    QVariantList out;
+    Library *lib = m_library->library();
+    if (!lib || name.isEmpty())
+        return out;
+    QSqlQuery q(lib->db());
+    q.setForwardOnly(true);
+    q.prepare(QString(
+        "WITH g AS (SELECT tg.genre_id, count(*) AS n FROM track_genres tg JOIN tracks t ON t.id = tg.track_id "
+        "  JOIN genres gn ON gn.id = tg.genre_id "
+        "  WHERE coalesce(t.sort_artist, '') = ? COLLATE NOCASE AND gn.name NOT IN ('Other', 'Unknown', 'Podcast', 'Speech') "
+        "  GROUP BY tg.genre_id) "
+        "SELECT t.sort_artist AS a, count(DISTINCT tg.genre_id) AS shared, count(DISTINCT t.id) AS tracks, "
+        "count(DISTINCT t.album_id), coalesce(max(CASE WHEN al.artwork_id IS NOT NULL THEN t.album_id END), max(t.album_id)), "
+        "min(t.id) FROM track_genres tg JOIN tracks t ON t.id = tg.track_id LEFT JOIN albums al ON al.id = t.album_id "
+        "WHERE tg.genre_id IN (SELECT genre_id FROM g) AND coalesce(t.sort_artist, '') <> '' "
+        "AND t.sort_artist <> ? COLLATE NOCASE AND t.sort_artist <> 'Various Artists' AND %1 "
+        "GROUP BY t.sort_artist COLLATE NOCASE ORDER BY shared DESC, sum(t.play_count) DESC, tracks DESC LIMIT ?").arg(scope()));
+    if (run(q, {name, name, limit}))
+        while (q.next())
+            out << QVariantMap{{"name", q.value(0).toString()},    {"shared", q.value(1).toInt()},
+                               {"tracks", q.value(2).toInt()},     {"albums", q.value(3).toInt()},
+                               {"coverAlbum", q.value(4).toLongLong()}, {"coverTrack", q.value(5).toLongLong()}};
+    return out;
+}
+
+QVariantList BrowseController::artistMix(const QString &name) const {
+    QVariantList own = artistTrackIds(name);
+    std::shuffle(own.begin(), own.end(), *QRandomGenerator::global());
+    own = own.mid(0, 40);
+    QVariantList others;
+    for (const QVariant &v : similarArtists(name, 8)) {
+        QVariantList theirs = artistTrackIds(v.toMap().value("name").toString());
+        std::shuffle(theirs.begin(), theirs.end(), *QRandomGenerator::global());
+        others += theirs.mid(0, 6);
+    }
+    std::shuffle(others.begin(), others.end(), *QRandomGenerator::global());
+    // The artist's own every other track, while both last.
+    QVariantList mix;
+    int a = 0, b = 0;
+    while (a < own.size() || b < others.size()) {
+        if (a < own.size())
+            mix << own[a++];
+        if (b < others.size())
+            mix << others[b++];
+    }
+    return mix;
+}
+
+QVariantMap BrowseController::home() const {
+    QVariantMap page;
+    const QString base = QString(albumColumns) + "WHERE " + scope() + " GROUP BY a.id ";
+    page["recentlyAdded"] = albumRows(base + "ORDER BY max(t.added) DESC LIMIT 24", {});
+    page["recentlyPlayed"] = albumRows(base + "HAVING max(t.last_played) IS NOT NULL ORDER BY max(t.last_played) DESC LIMIT 24", {});
+    const qint64 halfYear = QDateTime::currentSecsSinceEpoch() - 182 * 86400;
+    page["rediscover"] = albumRows(base + QString("HAVING sum(t.play_count) > 0 AND max(t.last_played) < %1 "
+                                                 "ORDER BY sum(t.play_count) DESC LIMIT 24").arg(halfYear), {});
+    page["neverPlayed"] = albumRows(base + "HAVING sum(t.play_count) = 0 ORDER BY random() LIMIT 24", {});
+    page["random"] = albumRows(base + "ORDER BY random() LIMIT 24", {});
+    QVariantList top;
+    for (const QVariant &v : artists("plays")) {
+        const QVariantMap m = v.toMap();
+        if (m.value("plays").toInt() <= 0 || m.value("name").toString().isEmpty() || top.size() >= 18)
+            break;
+        top << m;
+    }
+    page["topArtists"] = top;
+    return page;
+}
+
+QVariantList BrowseController::decades() const {
+    QVariantList out;
+    Library *lib = m_library->library();
+    if (!lib)
+        return out;
+    QSqlQuery q(lib->db());
+    q.setForwardOnly(true);
+    if (!q.exec(QString("SELECT (coalesce(a.year, t.year) / 10) * 10 AS d, count(*), count(DISTINCT t.album_id), "
+                        "coalesce(max(CASE WHEN a.artwork_id IS NOT NULL THEN t.album_id END), max(t.album_id)) "
+                        "FROM tracks t LEFT JOIN albums a ON a.id = t.album_id "
+                        "WHERE coalesce(a.year, t.year) > 1000 AND %1 GROUP BY d ORDER BY d DESC").arg(scope())))
+        return out;
+    while (q.next())
+        out << QVariantMap{{"decade", q.value(0).toInt()}, {"tracks", q.value(1).toInt()},
+                           {"albums", q.value(2).toInt()}, {"coverAlbum", q.value(3).toLongLong()}};
+    return out;
+}
+
+QVariantMap BrowseController::decade(int start) const {
+    QVariantMap page{{"decade", start}};
+    const QString in = QString("coalesce(a.year, t.year) BETWEEN %1 AND %2 AND %3 ").arg(start).arg(start + 9).arg(scope());
+    page["albums"] = albumRows(QString(albumColumns) + "WHERE " + in + "GROUP BY a.id ORDER BY 4 DESC, 3 COLLATE NOCASE", {});
+    page["tracks"] = decadeTrackIds(start).size();
+    return page;
+}
+
+QVariantList BrowseController::decadeTrackIds(int start) const {
+    QVariantList out;
+    Library *lib = m_library->library();
+    if (!lib)
+        return out;
+    QSqlQuery q(lib->db());
+    q.setForwardOnly(true);
+    if (q.exec(QString("SELECT t.id FROM tracks t LEFT JOIN albums a ON a.id = t.album_id "
+                       "WHERE coalesce(a.year, t.year) BETWEEN %1 AND %2 AND %3 "
+                       "ORDER BY coalesce(a.year, t.year), a.title COLLATE NOCASE, t.album_id, t.disc_no, t.track_no")
+                   .arg(start).arg(start + 9).arg(scope())))
+        while (q.next())
+            out << q.value(0).toLongLong();
+    return out;
+}
+
+// ---- Artists spelt more than one way ------------------------------------------------
+
+// "The Balance & Composure!" and "balance and composure" are the same key.
+static QString artistLooseKey(QString s) {
+    s = s.toCaseFolded().normalized(QString::NormalizationForm_KD);
+    s.replace(QLatin1String("&"), QLatin1String(" and "));
+    s.replace(QLatin1String(" + "), QLatin1String(" and "));
+    QString out;
+    for (const QChar ch : std::as_const(s))
+        if (ch.isLetterOrNumber() || ch.isSpace())
+            out += ch;
+    out = out.simplified();
+    if (out.startsWith(QLatin1String("the ")))
+        out = out.mid(4);
+    out.remove(' ');
+    return out;
+}
+
+QVariantList BrowseController::duplicateArtists() const {
+    QVariantList out;
+    Library *lib = m_library->library();
+    if (!lib)
+        return out;
+    QSqlQuery q(lib->db());
+    q.setForwardOnly(true);
+    // Exact spellings (not folded by case, so "And" and "and" both show).
+    if (!q.exec("SELECT sort_artist, count(*) FROM tracks WHERE coalesce(sort_artist, '') <> '' GROUP BY sort_artist"))
+        return out;
+    QHash<QString, QList<QPair<QString, int>>> groups;
+    while (q.next())
+        groups[artistLooseKey(q.value(0).toString())] << qMakePair(q.value(0).toString(), q.value(1).toInt());
+    QList<QPair<int, QVariantMap>> found;
+    for (auto it = groups.begin(); it != groups.end(); ++it) {
+        if (it->size() < 2 || it.key().isEmpty())
+            continue;
+        auto names = *it;
+        std::sort(names.begin(), names.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
+        QVariantList list;
+        int total = 0;
+        for (const auto &n : names) {
+            list << QVariantMap{{"name", n.first}, {"tracks", n.second}};
+            total += n.second;
+        }
+        found << qMakePair(total, QVariantMap{{"names", list}, {"suggested", names.first().first}, {"tracks", total}});
+    }
+    std::sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    for (const auto &f : found)
+        out << f.second;
+    return out;
+}
+
+bool BrowseController::mergeArtists(const QStringList &names, const QString &target) {
+    Library *lib = m_library->library();
+    const QString to = target.trimmed();
+    if (!lib || names.isEmpty() || to.isEmpty())
+        return false;
+    QList<TagEdit> edits;
+    QSqlQuery q(lib->db());
+    q.setForwardOnly(true);
+    q.prepare(QString("SELECT id, coalesce(album_artist, ''), coalesce(artist, ''), coalesce(sort_artist, '') FROM tracks "
+                      "WHERE sort_artist IN (%1)").arg(QStringList(names.size(), "?").join(',')));
+    QVariantList params;
+    for (const QString &n : names)
+        params << n;
+    if (!run(q, params))
+        return false;
+    while (q.next()) {
+        const qint64 id = q.value(0).toLongLong();
+        if (q.value(1).toString() != to)
+            edits << TagEdit{id, "albumartist", to, {}, {}};
+        if (names.contains(q.value(2).toString()) && q.value(2).toString() != to)
+            edits << TagEdit{id, "artist", to, {}, {}};
+    }
+    if (edits.isEmpty())
+        return false;
+    const QString sandbox = m_library->writeSandbox();
+    QPointer<LibraryController> controller(m_library);
+    return m_library->runJob(
+        "tag", tr("Merging %1 into %2").arg(names.join(", "), to),
+        [edits, sandbox](Library &library, Job *job) {
+            TagWriter writer(library, job);
+            writer.setSandbox(sandbox); // tests fence every write into a folder
+            TagWriteOptions options;
+            options.source = "merge-artists";
+            return writer.apply(edits, options).toJson();
+        },
+        [controller, to](const QJsonObject &r) {
+            if (!controller)
+                return;
+            controller->refreshAll();
+            const int changed = r.value("changed").toInt(), failed = r.value("failed").toInt();
+            emit controller->toast(failed > 0 ? tr("Merged into %1: %2 tracks changed, %3 failed").arg(to).arg(changed).arg(failed)
+                                              : tr("Merged into %1: %2 tracks changed  ·  Ctrl+Z undoes").arg(to).arg(changed));
+        });
 }
 
 // ---- Photos -------------------------------------------------------------------

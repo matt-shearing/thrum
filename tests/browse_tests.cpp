@@ -145,6 +145,65 @@ private slots:
         QCOMPARE(browse->genreTrackIds("Rock").size(), 3);
     }
 
+    void findsSimilarArtistsMixesHomeAndDecades() {
+        LibraryController controller(m_db);
+        controller.setWatching(false);
+        QVERIFY(controller.activate());
+        BrowseController *browse = controller.browse();
+
+        // Neon Coast plays Synthwave and Pop: Pet Dogs (Pop) is like them;
+        // Various Artists never counts as an artist to suggest.
+        const QStringList similar = names(browse->similarArtists("Neon Coast"));
+        QVERIFY(similar.contains("Pet Dogs"));
+        QVERIFY(!similar.contains("Various Artists"));
+        QVERIFY(!similar.contains("Neon Coast"));
+        // The mix has every one of Neon Coast's tracks and some of theirs.
+        const QVariantList mix = browse->artistMix("Neon Coast");
+        QVERIFY(mix.size() > 3);
+        for (const QVariant &id : browse->artistTrackIds("Neon Coast"))
+            QVERIFY(mix.contains(id));
+
+        // Home: recently added albums newest first; top artists by plays.
+        const QVariantMap home = browse->home();
+        QCOMPARE(home.value("recentlyAdded").toList().first().toMap().value("title").toString(), QString("Summer Mix"));
+        QCOMPARE(names(home.value("topArtists").toList()).first(), QString("The Lovers"));
+        QVERIFY(!home.value("random").toList().isEmpty());
+
+        // Decades, newest first; a decade's albums and tracks.
+        const QVariantList decades = browse->decades();
+        QCOMPARE(decades.first().toMap().value("decade").toInt(), 2010);
+        QCOMPARE(decades.last().toMap().value("decade").toInt(), 1980);
+        const QVariantMap nineties = browse->decade(1990);
+        QCOMPARE(names(nineties.value("albums").toList(), "title"), QStringList({"Night Drive", "Go"}));
+        QCOMPARE(nineties.value("tracks").toInt(), 4);
+        QCOMPARE(browse->decadeTrackIds(1990).size(), 4);
+    }
+
+    void findsArtistsSpeltMoreThanOneWay() {
+        QTemporaryDir dir;
+        Library library(dir.filePath("dupes.db"));
+        QVERIFY(library.open());
+        QVERIFY(Fixture::fill(library));
+        // Two more spellings of Neon Coast, and one of The Lovers.
+        QSqlQuery q(library.db());
+        QVERIFY(q.exec("UPDATE tracks SET sort_artist = 'neon coast!' WHERE title = 'Coastline'"));
+        QVERIFY(q.exec("UPDATE tracks SET sort_artist = 'Neon  Coast' WHERE title = 'Afterglow'"));
+        QVERIFY(q.exec("UPDATE tracks SET sort_artist = 'Lovers' WHERE title = 'Glove Box'"));
+        LibraryController controller(dir.filePath("dupes.db"));
+        controller.setWatching(false);
+        QVERIFY(controller.activate());
+        const QVariantList dupes = controller.browse()->duplicateArtists();
+        QCOMPARE(dupes.size(), 2);
+        const QVariantMap neon = dupes.first().toMap();
+        QCOMPARE(neon.value("names").toList().size(), 3);
+        QCOMPARE(neon.value("tracks").toInt(), 3);
+        QStringList lovers = names(dupes.last().toMap().value("names").toList());
+        lovers.sort();
+        QCOMPARE(lovers, QStringList({"Lovers", "The Lovers"}));
+        // Nothing to merge into: refused before any job starts.
+        QVERIFY(!controller.browse()->mergeArtists({"Lovers"}, ""));
+    }
+
     void playsQueuesAndAddsTracksById() {
         LibraryController controller(m_db);
         controller.setWatching(false);

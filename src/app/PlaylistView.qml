@@ -420,8 +420,21 @@ FocusScope {
 
     Menu {
         id: rowMenu
+        property var info: ({})
+        onAboutToShow: info = library.trackInfo(pane.items.currentRow >= 0 ? pane.items.trackId(pane.items.currentRow) : 0)
         MenuItem { text: qsTr("Play"); onTriggered: library.playlists.playSelection() }
         MenuItem { text: qsTr("Play next"); onTriggered: library.playlists.queueSelection() }
+        MenuSeparator { }
+        MenuItem {
+            text: qsTr("Go to %1").arg(rowMenu.info.albumArtist || rowMenu.info.artist || qsTr("the artist"))
+            enabled: (rowMenu.info.albumArtist || rowMenu.info.artist || "") !== ""
+            onTriggered: library.browse.openArtist(rowMenu.info.albumArtist || rowMenu.info.artist)
+        }
+        MenuItem {
+            text: qsTr("Go to the album")
+            enabled: (rowMenu.info.albumId || 0) > 0
+            onTriggered: library.browse.openAlbum(rowMenu.info.albumId)
+        }
         MenuSeparator { }
         MenuItem { text: qsTr("Edit tags…"); enabled: pane.items.selectedTrackIds().length > 0; onTriggered: pane.action("edit-tags") }
         MenuItem { text: qsTr("Move up (Alt+Up)"); enabled: pane.canEdit; onTriggered: pane.items.moveSelection(-1) }

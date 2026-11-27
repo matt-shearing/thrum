@@ -29,5 +29,10 @@ Text {
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: if (library.browse.openArtist(link.artist)) link.opened()
         }
+        TapHandler {
+            enabled: link.linked
+            acceptedButtons: Qt.RightButton
+            onTapped: library.browse.showArtistMenu(link.artist)
+        }
     }
 }

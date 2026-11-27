@@ -42,4 +42,8 @@ Item {
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: if (library.browse.openArtist(span.artist)) span.opened()
     }
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: library.browse.showArtistMenu(span.artist)
+    }
 }

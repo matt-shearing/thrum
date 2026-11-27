@@ -754,6 +754,50 @@ ApplicationWindow {
     Connections {
         target: library.browse
         function onArtistRequested(name) { win.openBrowse("artist", name) }
+        function onAlbumRequested(albumId) { win.openBrowse("album", albumId) }
+        function onArtistMenuRequested(shown, key) {
+            artistMenu.shown = shown
+            artistMenu.key = key
+            artistMenu.popup()
+        }
+    }
+
+    // Right-click on an artist's name, anywhere in the window.
+    Menu {
+        id: artistMenu
+        property string shown: ""
+        property string key: ""
+        readonly property bool here: key !== ""
+        function ids() { return library.browse.artistTrackIds(key) }
+        Material.roundedScale: theme.radius
+        MenuItem {
+            text: qsTr("Go to %1").arg(artistMenu.here ? artistMenu.key : artistMenu.shown)
+            enabled: artistMenu.here || library.browse.spotifyArtists
+            onTriggered: library.browse.openArtist(artistMenu.shown)
+        }
+        MenuSeparator { }
+        MenuItem { text: qsTr("Play all"); enabled: artistMenu.here; onTriggered: library.playTrackIds(artistMenu.ids(), 0, false) }
+        MenuItem { text: qsTr("Shuffle all"); enabled: artistMenu.here; onTriggered: library.playTrackIds(artistMenu.ids(), 0, true) }
+        MenuItem { text: qsTr("Artist mix (with similar artists)"); enabled: artistMenu.here; onTriggered: library.playTrackIds(library.browse.artistMix(artistMenu.key), 0, false) }
+        MenuItem { text: qsTr("Play next"); enabled: artistMenu.here; onTriggered: library.queueTrackIds(artistMenu.ids()) }
+        MenuItem { text: qsTr("Add to Now Playing"); enabled: artistMenu.here; onTriggered: library.appendTrackIds(artistMenu.ids()) }
+        MenuSeparator { }
+        MenuItem {
+            text: qsTr("Show in the track list")
+            enabled: artistMenu.here
+            onTriggered: { win.setAdvanced(true); library.showInList("artist", artistMenu.key); win.showInList() }
+        }
+        MenuItem {
+            text: qsTr("Search Spotify for %1").arg(artistMenu.shown)
+            visible: spotify.enabled
+            height: visible ? implicitHeight : 0
+            onTriggered: {
+                win.setAdvanced(true)
+                const row = library.tree.reveal(["spotify"])
+                if (row >= 0) library.selectNode(row)
+                win.focusSpotifySearch(artistMenu.shown)
+            }
+        }
     }
 
     function showInList() {

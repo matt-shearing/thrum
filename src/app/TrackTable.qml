@@ -546,6 +546,9 @@ FocusScope {
     Menu {
         id: rowMenu
         Material.roundedScale: theme.radius
+        // The track under the cursor, read as the menu opens.
+        property var info: ({})
+        onAboutToShow: info = library.trackInfo(pane.tracks.trackId(pane.tracks.currentRow))
         MenuItem { text: qsTr("Play"); onTriggered: library.playSelection() }
         MenuItem { text: qsTr("Play next"); onTriggered: library.queueSelection() }
         MenuItem { text: qsTr("Add to Now Playing"); onTriggered: library.appendSelection() }
@@ -565,6 +568,17 @@ FocusScope {
                 onObjectAdded: (index, object) => addToMenu.insertItem(index + 2, object)
                 onObjectRemoved: (index, object) => addToMenu.removeItem(object)
             }
+        }
+        MenuSeparator { }
+        MenuItem {
+            text: qsTr("Go to %1").arg(rowMenu.info.albumArtist || rowMenu.info.artist || qsTr("the artist"))
+            enabled: (rowMenu.info.albumArtist || rowMenu.info.artist || "") !== ""
+            onTriggered: library.browse.openArtist(rowMenu.info.albumArtist || rowMenu.info.artist)
+        }
+        MenuItem {
+            text: qsTr("Go to the album")
+            enabled: (rowMenu.info.albumId || 0) > 0
+            onTriggered: library.browse.openAlbum(rowMenu.info.albumId)
         }
         MenuSeparator { }
         MenuItem { objectName: "menuEditTags"; text: qsTr("Edit tags…"); onTriggered: pane.action("edit-tags") }

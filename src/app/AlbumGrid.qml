@@ -179,6 +179,16 @@ FocusScope {
         id: menu
         Material.roundedScale: theme.radius
         MenuItem { text: qsTr("Play"); onTriggered: library.playAlbum(pane.albums.currentAlbum) }
+        MenuItem { text: qsTr("Play next"); onTriggered: library.queueTrackIds(library.albumTrackIds(pane.albums.currentAlbum)) }
+        MenuItem { text: qsTr("Add to Now Playing"); onTriggered: library.appendTrackIds(library.albumTrackIds(pane.albums.currentAlbum)) }
+        MenuSeparator { }
+        MenuItem { text: qsTr("Open the album's page"); onTriggered: library.browse.openAlbum(pane.albums.currentAlbum) }
+        MenuItem {
+            readonly property string who: menu.visible ? (library.browse.album(pane.albums.currentAlbum).artist || "") : ""
+            text: qsTr("Go to %1").arg(who || qsTr("the artist"))
+            enabled: who !== ""
+            onTriggered: library.browse.openArtist(who)
+        }
         MenuItem { text: qsTr("Show tracks"); onTriggered: pane.openAlbum(pane.albums.currentAlbum) }
         MenuSeparator { }
         MenuItem { text: qsTr("Identify with MusicBrainz…"); onTriggered: pane.action("identify") }

@@ -77,6 +77,31 @@ public:
     // Every track by the artist, album by album (oldest first), then the
     // tracks with no album; every track in a genre, artist by artist.
     Q_INVOKABLE QVariantList artistTrackIds(const QString &name) const;
+
+    // Artists like this one in the library, by the genres they share (most
+    // shared first): [{name, tracks, albums, shared, coverAlbum, coverTrack}].
+    Q_INVOKABLE QVariantList similarArtists(const QString &name, int limit = 12) const;
+    // A mix: the artist's tracks with some of their similar artists',
+    // shuffled together, the artist's own about every other track.
+    Q_INVOKABLE QVariantList artistMix(const QString &name) const;
+    // The Home tab's shelves: {recentlyAdded, recentlyPlayed (albums),
+    // topArtists, rediscover (albums played before but not for half a year),
+    // neverPlayed (albums never played), random (albums)}.
+    Q_INVOKABLE QVariantMap home() const;
+    // Decades: [{decade (1990), tracks, albums, coverAlbum}], newest first;
+    // tracks with no year are left out.
+    Q_INVOKABLE QVariantList decades() const;
+    // One decade's page: {decade, tracks, albums [album] newest first}.
+    Q_INVOKABLE QVariantMap decade(int start) const;
+    Q_INVOKABLE QVariantList decadeTrackIds(int start) const;
+    // Artists spelt more than one way ("Balance and Composure" and "Balance
+    // And Composure", "Artist Vs Poet" and "Artist Vs. Poet"):
+    // [{names [{name, tracks}], suggested}], biggest first.
+    Q_INVOKABLE QVariantList duplicateArtists() const;
+    // Writes target as the album artist of every track filed under one of
+    // names (and as the artist where the artist was one of them), as one
+    // journalled tag job that Ctrl+Z undoes. false if it couldn't start.
+    Q_INVOKABLE bool mergeArtists(const QStringList &names, const QString &target);
     Q_INVOKABLE QVariantList genreTrackIds(const QString &name) const;
 
     // The library's name for an artist shown anywhere in the window: the
@@ -87,6 +112,10 @@ public:
     // Asks the window to open the artist's page (artistRequested). Returns
     // false, with a toast, when the library has no such artist.
     Q_INVOKABLE bool openArtist(const QString &shown);
+    // Asks the window for the artist menu (right-click on a name), at the pointer.
+    Q_INVOKABLE void showArtistMenu(const QString &shown) { emit artistMenuRequested(shown.trimmed(), artistKey(shown)); }
+    // Asks the window to open an album's page.
+    Q_INVOKABLE void openAlbum(qint64 albumId) { if (albumId > 0) emit albumRequested(albumId); }
 
     // The artist's photo as an art provider address without the size
     // ("image://thrum-art/photo/<encoded path>"), or "" (none yet, or none found).
@@ -108,6 +137,9 @@ signals:
     void photosPendingChanged();
     // The window opens Artists & Albums at this artist (an artistKey()).
     void artistRequested(const QString &name);
+    // shown: the name clicked; key: the library's name for it, or "".
+    void artistMenuRequested(const QString &shown, const QString &key);
+    void albumRequested(qint64 albumId);
 
 private:
     // How an artist page picks its tracks: by artist key, or, for someone

@@ -40,6 +40,7 @@ FocusScope {
     function openArtist(name) { open({ kind: "artist", name: name }) }
     function openAlbum(id) { if (id > 0) open({ kind: "album", id: id }) }
     function openGenre(name) { open({ kind: "genre", name: name }) }
+    function openDecade(start) { open({ kind: "decade", decade: start }) }
     function focusPage() { if (page.kind === "home") grid.forceActiveFocus(); else pageFlick.forceActiveFocus() }
     function focusList() { focusPage() }
     // Covers that were never made are made in the background, so tiles fill in.
@@ -75,10 +76,12 @@ FocusScope {
 
     // ---- The home grid's rows ---------------------------------------------
     readonly property var homeRows: {
-        if (!visible || page.kind !== "home") return []
+        if (!visible || page.kind !== "home" || tab === "home") return []
         dataVersion
         const rows = tab === "artists" ? library.browse.artists(artistSort)
                    : tab === "albums" ? library.browse.albums(albumSort)
+                   : tab === "years" ? library.browse.decades().map(d => Object.assign(d, { name: d.decade + "s",
+                                                                                           artists: d.albums }))
                    : library.browse.genres(genreSort)
         const f = filterText.trim().toLowerCase()
         if (f === "") return rows
@@ -86,7 +89,11 @@ FocusScope {
     }
     readonly property string sortKey: tab === "artists" ? artistSort : tab === "albums" ? albumSort : genreSort
     // The A–Z rail: the letters present, when the grid is by name.
-    readonly property bool byName: sortKey === "name" || (tab === "albums" && sortKey === "artist")
+    readonly property bool byName: (tab === "artists" || tab === "albums" || tab === "genres")
+                                   && (sortKey === "name" || (tab === "albums" && sortKey === "artist"))
+    // The Home tab's shelves, and the artists spelt more than one way.
+    readonly property var homeData: visible && page.kind === "home" && tab === "home" ? (dataVersion, library.browse.home()) : ({})
+    readonly property var duplicates: visible && page.kind === "home" && tab === "artists" ? (dataVersion, library.browse.duplicateArtists()) : []
     function letterOf(row) {
         const s = (tab === "albums" ? (albumSort === "artist" ? row.artist : row.title) : row.name) || ""
         const c = s.charAt(0).toUpperCase()
@@ -114,6 +121,7 @@ FocusScope {
         if (page.kind === "artist") return library.browse.artist(page.name)
         if (page.kind === "album") return library.browse.album(page.id)
         if (page.kind === "genre") return library.browse.genre(page.name)
+        if (page.kind === "decade") return library.browse.decade(page.decade)
         return ({})
     }
     // ---- Spotify's side of an artist page ----------------------------------
@@ -163,6 +171,16 @@ FocusScope {
         return spotifyRows.filter(m => m.kind === "album" && !have[loose(m.name)])
     }
     readonly property bool hasLocal: (pageData.tracks || 0) > 0
+    readonly property var similar: visible && page.kind === "artist" && hasLocal
+                                   ? (dataVersion, library.browse.similarArtists(pageData.name || "", 12)) : []
+    readonly property var moreByArtist: visible && page.kind === "album" && (pageData.artist || "") !== ""
+        ? (library.browse.artist(pageData.artist).albumList || []).filter(a => a.id !== page.id) : []
+    // The artist page's albums: the library's (newest first), then Spotify's
+    // that aren't here.
+    readonly property var allAlbums: (pageData.albumList || []).map(a => ({ local: true, a: a }))
+        .concat(spotifyAlbums.map(a => ({ local: false, a: a })))
+    property bool albumsExpanded: false
+    onPageChanged: albumsExpanded = false
     function playPopular(index) {
         const r = popularMerged[index]
         if (!r) return
@@ -178,6 +196,7 @@ FocusScope {
     function pageTrackIds() {
         if (page.kind === "artist") return library.browse.artistTrackIds(page.name)
         if (page.kind === "genre") return library.browse.genreTrackIds(page.name)
+        if (page.kind === "decade") return library.browse.decadeTrackIds(page.decade)
         if (page.kind === "album") return idsOf(pageData.tracks || [])
         return []
     }
@@ -227,9 +246,11 @@ FocusScope {
             }
             Repeater {
                 model: [
+                    { id: "home", label: qsTr("Home") },
                     { id: "artists", label: qsTr("Artists") },
                     { id: "albums", label: qsTr("Albums") },
-                    { id: "genres", label: qsTr("Genres") }
+                    { id: "genres", label: qsTr("Genres") },
+                    { id: "years", label: qsTr("Years") }
                 ]
                 Button {
                     required property var modelData
@@ -253,7 +274,7 @@ FocusScope {
             Item { Layout.fillWidth: true }
 
             Text {
-                visible: view.page.kind === "home"
+                visible: view.page.kind === "home" && view.tab !== "home" && view.tab !== "years"
                 text: qsTr("Sort")
                 font.pixelSize: 12
                 color: theme.c.light_foreground
@@ -261,7 +282,7 @@ FocusScope {
             ComboBox {
                 id: sortBox
                 objectName: "browseSort"
-                visible: view.page.kind === "home"
+                visible: view.page.kind === "home" && view.tab !== "home" && view.tab !== "years"
                 implicitHeight: 34; topInset: 0; bottomInset: 0
                 font.pixelSize: 12
                 Layout.preferredWidth: 170
@@ -321,11 +342,73 @@ FocusScope {
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: theme.c.lighter_background }
 
-        // ---- Home: the grid, and the A–Z rail ----
+        // ---- The Home tab: shelves ----
+        Flickable {
+            id: shelves
+            objectName: "browseHome"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: view.page.kind === "home" && view.tab === "home"
+            clip: true
+            contentWidth: width
+            contentHeight: shelfColumn.implicitHeight + 30
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ColumnLayout {
+                id: shelfColumn
+                x: 20; y: 14
+                width: shelves.width - 40
+                spacing: 6
+                Shelf { title: qsTr("Recently added"); rows: view.homeData.recentlyAdded || [] }
+                Shelf { title: qsTr("Jump back in"); rows: view.homeData.recentlyPlayed || [] }
+                Shelf { title: qsTr("Your top artists"); rows: view.homeData.topArtists || []; artists: true }
+                Shelf { title: qsTr("Rediscover: loved once, not played in six months"); rows: view.homeData.rediscover || [] }
+                Shelf { title: qsTr("Never played"); rows: view.homeData.neverPlayed || [] }
+                Shelf { title: qsTr("Something different"); rows: view.homeData.random || [] }
+            }
+        }
+
+        // ---- Artists spelt more than one way: a note over the Artists grid ----
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 8
+            visible: view.page.kind === "home" && view.tab === "artists" && view.duplicates.length > 0
+                     && view.filterText.trim() === ""
+            implicitHeight: dupRow.implicitHeight + 16
+            radius: Math.min(4, theme.radius)
+            color: theme.c.dark_background
+            border.width: 1
+            border.color: theme.c.lighter_background
+            RowLayout {
+                id: dupRow
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 8 }
+                spacing: 10
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 13
+                    color: theme.c.foreground
+                    text: {
+                        const first = view.duplicates[0] ? view.duplicates[0].names.map(n => n.name).join(" / ") : ""
+                        return qsTr("%n artists are spelt more than one way, such as %1.", "", view.duplicates.length).arg(first)
+                    }
+                }
+                Button {
+                    objectName: "browseReviewDuplicates"
+                    text: qsTr("Review and merge…")
+                    font.pixelSize: 12
+                    onClicked: mergePopup.open()
+                }
+            }
+        }
+
+        // ---- The grid, and the A–Z rail ----
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: view.page.kind === "home"
+            visible: view.page.kind === "home" && view.tab !== "home"
             spacing: 0
 
             GridView {
@@ -352,12 +435,14 @@ FocusScope {
                     if (!row) return
                     if (view.tab === "artists") view.openArtist(row.name)
                     else if (view.tab === "albums") view.openAlbum(row.id)
+                    else if (view.tab === "years") view.openDecade(row.decade)
                     else view.openGenre(row.name)
                 }
                 function play(row, how) {
                     if (!row) return
                     const ids = view.tab === "artists" ? library.browse.artistTrackIds(row.name)
                               : view.tab === "albums" ? library.albumTrackIds(row.id)
+                              : view.tab === "years" ? library.browse.decadeTrackIds(row.decade)
                               : library.browse.genreTrackIds(row.name)
                     if (how === "next") library.queueTrackIds(ids)
                     else if (how === "add") library.appendTrackIds(ids)
@@ -386,9 +471,11 @@ FocusScope {
                         width: side + 16
                         height: side + 58
                         kind: view.tab === "artists" ? "artist" : view.tab === "albums" ? "album" : "genre"
+                        objectName: view.tab === "years" ? "decadeTile" : ""
                         name: view.tab === "albums" ? cell.modelData.title : cell.modelData.name
                         detail: view.tab === "artists" ? view.artistDetail(cell.modelData)
                               : view.tab === "albums" ? view.albumDetail(cell.modelData, true)
+                              : view.tab === "years" ? qsTr("%n albums", "", cell.modelData.albums) + "  ·  " + qsTr("%n tracks", "", cell.modelData.tracks)
                               : qsTr("%n tracks", "", cell.modelData.tracks) + "  ·  " + qsTr("%n artists", "", cell.modelData.artists)
                         photo: view.tab === "artists" ? (library.browse.photoRevision, library.browse.photo(cell.modelData.name)) : ""
                         coverAlbum: view.tab === "albums" ? cell.modelData.id : (cell.modelData.coverAlbum || 0)
@@ -433,7 +520,7 @@ FocusScope {
         Text {
             Layout.fillWidth: true
             Layout.margins: 30
-            visible: view.page.kind === "home" && view.homeRows.length === 0
+            visible: view.page.kind === "home" && view.tab !== "home" && view.homeRows.length === 0
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             text: view.filterText.trim() !== "" ? qsTr("Nothing matches “%1”.").arg(view.filterText.trim())
@@ -481,7 +568,7 @@ FocusScope {
                         readonly property string photo: round ? (library.browse.photoRevision, library.browse.photo(view.pageData.name || "", true)) : ""
                         width: 190; height: 190
                         radius: round ? width / 2 : Math.min(4, theme.radius)
-                        color: view.page.kind === "genre" ? Qt.alpha(theme.accent, 0.25) : theme.c.darker_background
+                        color: view.page.kind === "genre" || view.page.kind === "decade" ? Qt.alpha(theme.accent, 0.25) : theme.c.darker_background
                         Text {
                             anchors.centerIn: parent
                             text: (view.pageData.name || view.pageData.title || "?").charAt(0).toUpperCase()
@@ -499,11 +586,13 @@ FocusScope {
                                 if (headerFrame.photo !== "") return headerFrame.photo + "/256?v=0" + r
                                 if (view.page.kind === "album") return "image://thrum-art/album/" + view.page.id + "/256?v=" + library.revision
                                 const d = view.pageData
+                                if (view.page.kind === "decade" && (d.albums || []).length > 0)
+                                    return "image://thrum-art/album/" + d.albums[0].id + "/256?v=" + library.revision
                                 if (d.coverAlbum > 0) return "image://thrum-art/album/" + d.coverAlbum + "/256?v=" + library.revision + r
                                 if (d.coverTrack > 0) return "image://thrum-art/track/" + d.coverTrack + "/256?v=" + library.revision + r
                                 return ""
                             }
-                            opacity: view.page.kind === "genre" ? 0.35 : 1
+                            opacity: view.page.kind === "genre" || view.page.kind === "decade" ? 0.35 : 1
                         }
                     }
                     ColumnLayout {
@@ -511,7 +600,8 @@ FocusScope {
                         Layout.alignment: Qt.AlignBottom
                         spacing: 6
                         Text {
-                            text: view.page.kind === "artist" ? qsTr("Artist") : view.page.kind === "album" ? qsTr("Album") : qsTr("Genre")
+                            text: view.page.kind === "artist" ? qsTr("Artist") : view.page.kind === "album" ? qsTr("Album")
+                                : view.page.kind === "decade" ? qsTr("Decade") : qsTr("Genre")
                             font.pixelSize: 12
                             font.bold: true
                             color: theme.c.light_foreground
@@ -520,6 +610,7 @@ FocusScope {
                             objectName: "browsePageTitle"
                             Layout.fillWidth: true
                             text: view.page.kind === "album" ? (view.pageData.title || "")
+                                : view.page.kind === "decade" ? view.page.decade + "s"
                                 : (view.pageData.name || "") !== "" ? view.pageData.name : qsTr("Unknown artist")
                             wrapMode: Text.Wrap
                             maximumLineCount: 2
@@ -560,6 +651,9 @@ FocusScope {
                                     parts.push(qsTr("%n tracks", "", d.trackCount || 0))
                                     if (d.durationMs > 0) parts.push(view.hours(d.durationMs))
                                     if (d.discs > 1) parts.push(qsTr("%n discs", "", d.discs))
+                                } else if (view.page.kind === "decade") {
+                                    parts.push(qsTr("%n albums", "", (d.albums || []).length))
+                                    parts.push(qsTr("%n tracks", "", d.tracks || 0))
                                 } else {
                                     parts.push(qsTr("%n artists", "", (d.artists || []).length))
                                     parts.push(qsTr("%n albums", "", (d.albums || []).length))
@@ -612,6 +706,16 @@ FocusScope {
                         text: qsTr("Shuffle")
                         font.pixelSize: 13
                         onClicked: view.pagePlay(true)
+                    }
+                    Button {
+                        objectName: "browseMix"
+                        visible: view.page.kind === "artist" && view.hasLocal
+                        text: qsTr("Artist mix")
+                        font.pixelSize: 13
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: qsTr("This artist with similar artists from your library, shuffled together")
+                        onClicked: library.playTrackIds(library.browse.artistMix(view.pageData.name), 0, false)
                     }
                     Button {
                         text: qsTr("Play next")
@@ -703,61 +807,57 @@ FocusScope {
                     }
                 }
 
-                // ---- Artist: albums ----
+                // ---- Artist: every album, yours first, then Spotify's ----
                 SectionHeading {
-                    visible: view.page.kind === "artist" && (view.pageData.albumList || []).length > 0
+                    visible: view.page.kind === "artist" && view.allAlbums.length > 0
                     text: qsTr("Albums")
-                }
-                Flow {
-                    Layout.fillWidth: true
-                    visible: view.page.kind === "artist"
-                    spacing: 4
-                    Repeater {
-                        model: view.page.kind === "artist" ? (view.pageData.albumList || []) : []
-                        BrowseTile {
-                            required property var modelData
-                            kind: "album"
-                            side: 150
-                            name: modelData.title
-                            detail: view.albumDetail(modelData, false)
-                            coverAlbum: modelData.id
-                            onClicked: view.openAlbum(modelData.id)
-                            onDoubleClicked: library.playAlbum(modelData.id)
-                            onMenuRequested: { tileMenu.row = modelData; tileMenu.rowKind = "album"; tileMenu.popup() }
-                        }
-                    }
-                }
-
-                // ---- Artist: Spotify's albums you don't have ----
-                SectionHeading {
-                    visible: view.page.kind === "artist" && view.spotifyAlbums.length > 0
-                    text: view.hasLocal ? qsTr("More on Spotify") : qsTr("Albums on Spotify")
                 }
                 Text {
                     visible: view.page.kind === "artist" && view.spotifyAlbums.length > 0
-                    text: qsTr("Albums that aren't in your library. Click one to open it in the Spotify view.")
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: view.hasLocal ? qsTr("Yours first. The ones marked Spotify aren't in your library; click one to open it in the Spotify view.")
+                                        : qsTr("From Spotify. Click one to open it in the Spotify view.")
                     font.pixelSize: 12
                     color: theme.c.muted
                 }
                 Flow {
+                    id: albumFlow
                     Layout.fillWidth: true
                     visible: view.page.kind === "artist"
                     spacing: 4
+                    // Two rows unless Show all was pressed.
+                    readonly property int perRow: Math.max(1, Math.floor((width + spacing) / (166 + spacing)))
+                    readonly property int shown: view.albumsExpanded ? view.allAlbums.length : Math.min(view.allAlbums.length, perRow * 2)
                     Repeater {
-                        model: view.page.kind === "artist" ? view.spotifyAlbums : []
+                        model: view.page.kind === "artist" ? view.allAlbums.slice(0, albumFlow.shown) : []
                         BrowseTile {
                             required property var modelData
                             kind: "album"
                             side: 150
-                            name: modelData.name
-                            detail: modelData.year || ""
-                            picture: modelData.art || ""
-                            badge: qsTr("Spotify")
-                            Component.onCompleted: spotify.artistResults.wantArt(modelData.row)
-                            onClicked: spotify.openArtistRow(modelData.row)
-                            onDoubleClicked: spotify.openArtistRow(modelData.row)
+                            name: modelData.local ? modelData.a.title : modelData.a.name
+                            detail: modelData.local ? view.albumDetail(modelData.a, false)
+                                                    : (modelData.a.year || "")
+                            coverAlbum: modelData.local ? modelData.a.id : 0
+                            picture: modelData.local ? "" : (modelData.a.art || "")
+                            badge: modelData.local ? "" : qsTr("Spotify")
+                            Component.onCompleted: if (!modelData.local) spotify.artistResults.wantArt(modelData.a.row)
+                            onClicked: modelData.local ? view.openAlbum(modelData.a.id) : spotify.openArtistRow(modelData.a.row)
+                            onDoubleClicked: modelData.local ? library.playAlbum(modelData.a.id) : spotify.playArtistRow(modelData.a.row)
+                            onMenuRequested: {
+                                if (modelData.local) { tileMenu.row = modelData.a; tileMenu.rowKind = "album"; tileMenu.popup() }
+                                else { spotifyTileMenu.row = modelData.a.row; spotifyTileMenu.popup() }
+                            }
                         }
                     }
+                }
+                Button {
+                    visible: view.page.kind === "artist" && view.allAlbums.length > albumFlow.perRow * 2
+                    flat: true
+                    font.pixelSize: 13
+                    text: view.albumsExpanded ? qsTr("Show fewer")
+                                              : qsTr("Show all %n albums", "", view.allAlbums.length)
+                    onClicked: view.albumsExpanded = !view.albumsExpanded
                 }
 
                 // ---- Artist: tracks with no album ----
@@ -841,6 +941,80 @@ FocusScope {
                     }
                 }
 
+                // ---- Artist: similar artists in the library ----
+                SectionHeading {
+                    visible: view.page.kind === "artist" && view.similar.length > 0
+                    text: qsTr("Similar in your library")
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    visible: view.page.kind === "artist"
+                    spacing: 4
+                    Repeater {
+                        model: view.page.kind === "artist" ? view.similar : []
+                        BrowseTile {
+                            required property var modelData
+                            kind: "artist"
+                            side: 120
+                            name: modelData.name
+                            detail: view.artistDetail(modelData)
+                            photo: (library.browse.photoRevision, library.browse.photo(modelData.name))
+                            coverAlbum: modelData.coverAlbum
+                            coverTrack: modelData.coverTrack
+                            onClicked: view.openArtist(modelData.name)
+                            onDoubleClicked: library.playTrackIds(library.browse.artistTrackIds(modelData.name), 0, false)
+                            onMenuRequested: library.browse.showArtistMenu(modelData.name)
+                        }
+                    }
+                }
+
+                // ---- Album: more by the same artist ----
+                SectionHeading {
+                    visible: view.page.kind === "album" && view.moreByArtist.length > 0
+                    text: qsTr("More by %1").arg(view.pageData.artist || "")
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    visible: view.page.kind === "album"
+                    spacing: 4
+                    Repeater {
+                        model: view.page.kind === "album" ? view.moreByArtist : []
+                        BrowseTile {
+                            required property var modelData
+                            kind: "album"
+                            side: 130
+                            name: modelData.title
+                            detail: view.albumDetail(modelData, false)
+                            coverAlbum: modelData.id
+                            onClicked: view.openAlbum(modelData.id)
+                            onDoubleClicked: library.playAlbum(modelData.id)
+                            onMenuRequested: { tileMenu.row = modelData; tileMenu.rowKind = "album"; tileMenu.popup() }
+                        }
+                    }
+                }
+
+                // ---- Decade: its albums, newest first ----
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 10
+                    visible: view.page.kind === "decade"
+                    spacing: 4
+                    Repeater {
+                        model: view.page.kind === "decade" ? (view.pageData.albums || []) : []
+                        BrowseTile {
+                            required property var modelData
+                            kind: "album"
+                            side: 150
+                            name: modelData.title
+                            detail: view.albumDetail(modelData, true)
+                            coverAlbum: modelData.id
+                            onClicked: view.openAlbum(modelData.id)
+                            onDoubleClicked: library.playAlbum(modelData.id)
+                            onMenuRequested: { tileMenu.row = modelData; tileMenu.rowKind = "album"; tileMenu.popup() }
+                        }
+                    }
+                }
+
                 // ---- Genre: artists, then albums ----
                 SectionHeading {
                     visible: view.page.kind === "genre" && (view.pageData.artists || []).length > 0
@@ -898,6 +1072,143 @@ FocusScope {
         const ids = pageTrackIds()
         if (ids.length > 0) library.playTrackIds(ids, 0, shuffle)
         else if (popularMerged.length > 0) spotify.playArtistRow(popularMerged[0].spotify.row)
+    }
+
+    // A row of tiles on the Home tab, scrolling sideways.
+    component Shelf: ColumnLayout {
+        id: shelf
+        property string title: ""
+        property var rows: []
+        property bool artists: false
+        Layout.fillWidth: true
+        visible: rows.length > 0
+        spacing: 2
+        Text {
+            Layout.topMargin: 10
+            text: shelf.title
+            font.pixelSize: 19
+            font.bold: true
+            color: theme.c.bright_foreground
+        }
+        ListView {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 150 + 58 + 8
+            orientation: ListView.Horizontal
+            clip: true
+            spacing: 2
+            boundsBehavior: Flickable.StopAtBounds
+            model: shelf.rows
+            ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+            delegate: BrowseTile {
+                required property var modelData
+                kind: shelf.artists ? "artist" : "album"
+                side: 150
+                name: shelf.artists ? modelData.name : modelData.title
+                detail: shelf.artists ? view.artistDetail(modelData) : view.albumDetail(modelData, true)
+                photo: shelf.artists ? (library.browse.photoRevision, library.browse.photo(modelData.name)) : ""
+                coverAlbum: shelf.artists ? (modelData.coverAlbum || 0) : modelData.id
+                coverTrack: modelData.coverTrack || 0
+                onClicked: shelf.artists ? view.openArtist(modelData.name) : view.openAlbum(modelData.id)
+                onDoubleClicked: shelf.artists ? library.playTrackIds(library.browse.artistTrackIds(modelData.name), 0, false)
+                                               : library.playAlbum(modelData.id)
+                onMenuRequested: {
+                    if (shelf.artists) library.browse.showArtistMenu(modelData.name)
+                    else { tileMenu.row = modelData; tileMenu.rowKind = "album"; tileMenu.popup() }
+                }
+            }
+        }
+    }
+
+    // Artists spelt more than one way: pick the spelling to keep, and Merge
+    // writes it into the files' album artist (and artist) tags.
+    Popup {
+        id: mergePopup
+        objectName: "mergeArtistsPopup"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(720, parent ? parent.width - 80 : 720)
+        height: Math.min(560, parent ? parent.height - 80 : 560)
+        modal: true
+        padding: 18
+        background: Rectangle {
+            radius: Math.min(8, theme.radius)
+            color: theme.c.background
+            border.width: 1
+            border.color: theme.c.lighter_background
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+            Text {
+                text: qsTr("Artists spelt more than one way")
+                font.pixelSize: 19
+                font.bold: true
+                color: theme.c.bright_foreground
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Choose the spelling to keep and press Merge. Thrum writes it into the album artist tag (and the artist tag where it was one of these spellings) of every track, so they show as one artist here and in other apps. Ctrl+Z undoes a merge.")
+                font.pixelSize: 12
+                color: theme.c.light_foreground
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 8
+                model: mergePopup.opened ? view.duplicates : []
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: Rectangle {
+                    id: group
+                    required property var modelData
+                    width: ListView.view.width - 12
+                    implicitHeight: groupRow.implicitHeight + 16
+                    radius: Math.min(4, theme.radius)
+                    color: theme.c.dark_background
+                    RowLayout {
+                        id: groupRow
+                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 10 }
+                        spacing: 10
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Repeater {
+                                model: group.modelData.names
+                                Text {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: modelData.name + "   " + qsTr("%n tracks", "", modelData.tracks)
+                                    font.pixelSize: 13
+                                    color: theme.c.foreground
+                                }
+                            }
+                        }
+                        ComboBox {
+                            id: keep
+                            Layout.preferredWidth: 240
+                            editable: true
+                            font.pixelSize: 12
+                            model: group.modelData.names.map(n => n.name)
+                        }
+                        PrimaryButton {
+                            text: qsTr("Merge")
+                            onClicked: {
+                                const target = keep.editText.trim() !== "" ? keep.editText.trim() : keep.currentText
+                                if (library.browse.mergeArtists(group.modelData.names.map(n => n.name), target))
+                                    enabled = false
+                            }
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: qsTr("Close"); onClicked: mergePopup.close() }
+            }
+        }
     }
 
     // A section's heading on a page.
@@ -1070,6 +1381,16 @@ FocusScope {
     }
 
     Menu {
+        id: spotifyTileMenu
+        property int row: -1
+        Material.roundedScale: theme.radius
+        MenuItem { text: qsTr("Open in the Spotify view"); onTriggered: spotify.openArtistRow(spotifyTileMenu.row) }
+        MenuItem { text: qsTr("Play"); onTriggered: spotify.playArtistRow(spotifyTileMenu.row) }
+        MenuItem { text: qsTr("Play next"); onTriggered: spotify.playNextArtistRow(spotifyTileMenu.row) }
+        MenuItem { text: qsTr("Add to Now Playing"); onTriggered: spotify.enqueueArtistRow(spotifyTileMenu.row) }
+    }
+
+    Menu {
         id: spotifyMenu
         property int row: -1
         Material.roundedScale: theme.radius
@@ -1091,6 +1412,11 @@ FocusScope {
             enabled: (trackMenu.row.albumId || 0) > 0 && !(view.page.kind === "album" && view.page.id === trackMenu.row.albumId)
             onTriggered: view.openAlbum(trackMenu.row.albumId)
         }
+        MenuItem {
+            text: qsTr("Go to %1").arg(trackMenu.row.artist || qsTr("the artist"))
+            enabled: (trackMenu.row.artist || "") !== ""
+            onTriggered: library.browse.openArtist(trackMenu.row.artist)
+        }
         MenuItem { text: qsTr("Show in the track list"); onTriggered: view.showInList("track", trackMenu.row.id) }
     }
 
@@ -1102,19 +1428,50 @@ FocusScope {
         Material.roundedScale: theme.radius
         onClosed: rowKind = ""
         readonly property string kind: rowKind !== "" ? rowKind
-                                     : view.tab === "artists" ? "artist" : view.tab === "albums" ? "album" : "genre"
+                                     : view.tab === "artists" ? "artist" : view.tab === "albums" ? "album"
+                                     : view.tab === "years" ? "decade" : "genre"
         function ids() {
             if (!row) return []
             return kind === "artist" ? library.browse.artistTrackIds(row.name)
                  : kind === "album" ? library.albumTrackIds(row.id)
+                 : kind === "decade" ? library.browse.decadeTrackIds(row.decade)
                  : library.browse.genreTrackIds(row.name)
         }
-        MenuItem { text: qsTr("Open"); onTriggered: tileMenu.kind === "artist" ? view.openArtist(tileMenu.row.name) : tileMenu.kind === "album" ? view.openAlbum(tileMenu.row.id) : view.openGenre(tileMenu.row.name) }
+        MenuItem {
+            text: qsTr("Open")
+            onTriggered: tileMenu.kind === "artist" ? view.openArtist(tileMenu.row.name)
+                       : tileMenu.kind === "album" ? view.openAlbum(tileMenu.row.id)
+                       : tileMenu.kind === "decade" ? view.openDecade(tileMenu.row.decade)
+                       : view.openGenre(tileMenu.row.name)
+        }
         MenuItem { text: qsTr("Play"); onTriggered: library.playTrackIds(tileMenu.ids(), 0, false) }
         MenuItem { text: qsTr("Shuffle"); onTriggered: library.playTrackIds(tileMenu.ids(), 0, true) }
         MenuItem { text: qsTr("Play next"); onTriggered: library.queueTrackIds(tileMenu.ids()) }
         MenuItem { text: qsTr("Add to Now Playing"); onTriggered: library.appendTrackIds(tileMenu.ids()) }
+        MenuItem {
+            text: qsTr("Artist mix (with similar artists)")
+            visible: tileMenu.kind === "artist"
+            height: visible ? implicitHeight : 0
+            onTriggered: library.playTrackIds(library.browse.artistMix(tileMenu.row.name), 0, false)
+        }
         MenuSeparator { }
-        MenuItem { text: qsTr("Show in the track list"); onTriggered: view.showInList(tileMenu.kind, tileMenu.kind === "album" ? tileMenu.row.id : tileMenu.row.name) }
+        MenuItem {
+            text: qsTr("Go to %1").arg(tileMenu.row && tileMenu.row.artist ? tileMenu.row.artist : "")
+            visible: tileMenu.kind === "album" && tileMenu.row && (tileMenu.row.artist || "") !== ""
+            height: visible ? implicitHeight : 0
+            onTriggered: library.browse.openArtist(tileMenu.row.artist)
+        }
+        MenuItem {
+            text: qsTr("Find a photo again")
+            visible: tileMenu.kind === "artist" && library.browse.lookups
+            height: visible ? implicitHeight : 0
+            onTriggered: library.browse.refreshPhoto(tileMenu.row.name)
+        }
+        MenuItem {
+            text: qsTr("Show in the track list")
+            visible: tileMenu.kind !== "decade"
+            height: visible ? implicitHeight : 0
+            onTriggered: view.showInList(tileMenu.kind, tileMenu.kind === "album" ? tileMenu.row.id : tileMenu.row.name)
+        }
     }
 }
