@@ -27,6 +27,9 @@
 #include <QXmlStreamReader>
 
 #include <atomic>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
 #include <thread>
 
 namespace DeviceSync {
@@ -968,6 +971,15 @@ bool runFfmpeg(const QStringList &args, Job *job, QString *error) {
     return true;
 }
 
+bool replaceFile(const QString &temp, const QString &target, const QString &label, QString *error) {
+    if (::rename(QFile::encodeName(temp).constData(), QFile::encodeName(target).constData()) == 0)
+        return true;
+    const int err = errno;
+    *error = QString("couldn't move the %1 into place: %2").arg(label, QString::fromLocal8Bit(strerror(err)));
+    QFile::remove(temp);
+    return false;
+}
+
 bool convertFile(const QString &source, const QString &target, const QString &signature, Job *job, QString *error) {
     const QString codecName = signature.section(':', 0, 0);
     const int bitrate = signature.section(':', 1).toInt();
@@ -992,13 +1004,7 @@ bool convertFile(const QString &source, const QString &target, const QString &si
         QFile::remove(temp);
         return false;
     }
-    QFile::remove(target);
-    if (!QFile::rename(temp, target)) {
-        *error = "couldn't move the converted file into place";
-        QFile::remove(temp);
-        return false;
-    }
-    return true;
+    return replaceFile(temp, target, "converted file", error);
 }
 
 bool copyFile(const QString &source, const QString &target, QString *error) {
@@ -1010,13 +1016,7 @@ bool copyFile(const QString &source, const QString &target, QString *error) {
         *error = in.errorString();
         return false;
     }
-    QFile::remove(target);
-    if (!QFile::rename(temp, target)) {
-        *error = "couldn't move the copy into place";
-        QFile::remove(temp);
-        return false;
-    }
-    return true;
+    return replaceFile(temp, target, "copy", error);
 }
 
 void removeEmptyFolders(const QString &root, QString folder) {
@@ -1052,9 +1052,12 @@ Result apply(Library &library, const Plan &plan, Job *job, int workers) {
     Manifest manifest = readManifest(target);
     QMutex lock;
     QList<const Action *> work;
+    QList<const Action *> keptUnlisted;
     for (const Action &a : plan.actions) {
         if (a.op == "keep") {
             ++result.kept;
+            if (!manifest.files.contains(a.target))
+                keptUnlisted << &a;
         } else if (a.op == "skip") {
             ++result.skipped;
         } else if (a.op == "copy" || a.op == "convert") {
@@ -1086,7 +1089,18 @@ Result apply(Library &library, const Plan &plan, Job *job, int workers) {
     QList<qint64> ids;
     for (const Action *a : std::as_const(work))
         ids << a->trackId;
+    for (const Action *a : std::as_const(keptUnlisted))
+        ids << a->trackId;
     const QHash<qint64, TrackRow> sources = loadTracks(library, ids);
+    // Adopt pre-existing kept copies (sameCopy) into the manifest so generated
+    // .m3u8 playlists include them and future syncs track them cleanly.
+    for (const Action *a : std::as_const(keptUnlisted)) {
+        const QFileInfo from(a->source);
+        const qint64 size = from.size();
+        const qint64 mtimeNs = from.lastModified().toMSecsSinceEpoch() * 1000000;
+        const TrackRow r = sources.value(a->trackId);
+        manifest.files.insert(a->target, {a->source, r.id ? r.size : size, r.id ? r.mtimeNs : mtimeNs, a->rule});
+    }
     std::atomic<int> next = 0, done = 0;
     const int total = int(work.size());
     if (job)

@@ -420,7 +420,7 @@ void SpotifyAudio::quitRunning(std::unique_lock<std::mutex> &lock) {
 
 void SpotifyAudio::setConnectName(const QString &name) {
     std::unique_lock lock(m_mutex);
-    if (name == m_connectName)
+    if (m_closed || name == m_connectName)
         return;
     m_connectName = name;
     // A failure of the old kind of start says nothing about the new one.
@@ -443,6 +443,10 @@ void SpotifyAudio::warmUp() {
     if (old.joinable())
         old.join();
     lock.lock();
+    if (m_closed) {
+        m_warming = false;
+        return;
+    }
     m_warm = std::thread([this] {
         std::unique_lock l(m_mutex);
         QString error;

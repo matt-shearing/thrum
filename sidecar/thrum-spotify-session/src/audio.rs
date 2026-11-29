@@ -292,7 +292,7 @@ fn open(session: &Session, runtime: &tokio::runtime::Handle, track: &str, positi
             .ok_or_else(|| "This track is unavailable in any format Thrum can play".to_string())?;
         let bytes_per_second = (kbps(format) as usize * 1024) / 8;
         let file = AudioFile::open(session, file_id, bytes_per_second).await.map_err(|e| e.to_string())?;
-        let key = session.audio_key().request(track_id, file_id).await.ok();
+        let key = Some(session.audio_key().request(track_id, file_id).await.map_err(|e| e.to_string())?);
         Ok::<_, String>((item, format, (file, key)))
     })?;
     let (file, key) = file;

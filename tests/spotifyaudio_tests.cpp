@@ -17,6 +17,7 @@
 #include <csignal>
 #include <cmath>
 #include <memory>
+#include <thread>
 
 #include "handoffengine.h"
 #include "nativeengine.h"
@@ -543,6 +544,24 @@ private slots:
         QVERIFY2(starts.size() == 2, qPrintable(starts.join(" | ")));
         QVERIFY(starts.first().contains("--connect"));
         QVERIFY(!starts.last().contains("--connect"));
+    }
+
+    // Regression [OMAMP-F-001]: warmUp() racing with shutdown() must never
+    // spawn an unjoined thread after shutdown() sets m_closed.
+    void warmUpRacingWithShutdownNeverSpawnsAfterClose() {
+        AudioWorld world;
+        for (int i = 0; i < 15; ++i) {
+            auto audio = std::make_shared<SpotifyAudio>(fakeSidecar(), world.dir.filePath("credentials.json"));
+            audio->setConnectName("Thrum-A");
+            std::thread racer([audio, i] {
+                audio->setConnectName(QString("Thrum-B-%1").arg(i));
+                audio->warmUp();
+            });
+            std::thread closer([audio] { audio->shutdown(); });
+            racer.join();
+            closer.join();
+            audio.reset();
+        }
     }
 };
 

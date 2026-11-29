@@ -507,6 +507,83 @@ private slots:
         QVERIFY(!QFileInfo::exists(root + "/device/Road trip.m3u8"));
     }
 
+    // Regression [OMAMP-F-004]: pre-existing copies matched via sameCopy (before
+    // a manifest exists) must be adopted into .thrum-sync.json and included in .m3u8.
+    void keptPreExistingCopiesAppearInPlaylistsAndManifest() {
+        if (!haveFfmpeg())
+            QSKIP("needs ffmpeg");
+        const QString root = freshCase();
+        const QString target = root + "/device";
+        Library library(root + "/library.db");
+        QVERIFY(library.open());
+
+        // Pre-populate MP3 and M4A manually on the device with no manifest.
+        const QString relMp3 = "Neon Coast/Night Drive/02 Coastline.mp3";
+        const QString relM4a = "Neon Coast/Night Drive/03 Afterglow.m4a";
+        QDir().mkpath(target + "/Neon Coast/Night Drive");
+        QVERIFY(QFile::copy(root + "/music/" + relMp3, target + "/" + relMp3));
+        QVERIFY(QFile::copy(root + "/music/" + relM4a, target + "/" + relM4a));
+
+        DeviceSync::Profile p = phoneProfile(target);
+        p.writePlaylists = true;
+        const DeviceSync::Plan plan = DeviceSync::plan(library, p);
+        QVERIFY2(plan.ok(), qPrintable(plan.error));
+        QCOMPARE(plan.kept, 2);
+        QCOMPARE(plan.conversions, 1);
+        QCOMPARE(plan.copies, 0);
+
+        const DeviceSync::Result r = DeviceSync::apply(library, plan);
+        QVERIFY2(r.ok, qPrintable(r.error + " " + r.failures.join("; ")));
+        QCOMPARE(r.kept, 2);
+        QCOMPARE(r.converted, 1);
+
+        const QString m3u = QString::fromUtf8(readAll(target + "/Road trip.m3u8"));
+        QVERIFY2(m3u.contains("Neon Coast/Night Drive/01 Midnight Highway.opus"), qPrintable(m3u));
+        QVERIFY2(m3u.contains(relMp3), qPrintable(m3u));
+        QVERIFY2(m3u.contains(relM4a), qPrintable(m3u));
+
+        const QJsonObject manifest = QJsonDocument::fromJson(readAll(target + "/.thrum-sync.json")).object();
+        const QJsonObject files = manifest.value("files").toObject();
+        QVERIFY(files.contains(relMp3));
+        QVERIFY(files.contains(relM4a));
+        QVERIFY(files.contains("Neon Coast/Night Drive/01 Midnight Highway.opus"));
+    }
+
+    // Regression [OMAMP-F-003]: replacing a target file uses atomic rename without
+    // pre-removing the destination, preserving existing data if rename fails.
+    void atomicReplacePreservesDestinationOnRenameFailure() {
+        if (!haveFfmpeg())
+            QSKIP("needs ffmpeg");
+        const QString root = freshCase();
+        const QString target = root + "/device";
+        Library library(root + "/library.db");
+        QVERIFY(library.open());
+
+        // Overwriting an existing regular file with different contents succeeds atomically.
+        const QString relMp3 = "Neon Coast/Night Drive/02 Coastline.mp3";
+        write(target + "/" + relMp3, "stale-old-data");
+        DeviceSync::Profile p = phoneProfile(target);
+        DeviceSync::Plan plan = DeviceSync::plan(library, p);
+        QVERIFY2(plan.ok(), qPrintable(plan.error));
+        DeviceSync::Result r = DeviceSync::apply(library, plan);
+        QVERIFY2(r.ok, qPrintable(r.error + " " + r.failures.join("; ")));
+        QCOMPARE(readAll(target + "/" + relMp3), readAll(root + "/music/" + relMp3));
+
+        // If rename fails (EISDIR: destination path is a non-empty directory),
+        // the destination is untouched, the temp file is cleaned up, and errno is reported.
+        const QString target2 = root + "/device2";
+        write(target2 + "/" + relMp3 + "/marker.txt", "keep-me");
+        DeviceSync::Profile p2 = phoneProfile(target2);
+        DeviceSync::Plan plan2 = DeviceSync::plan(library, p2);
+        QVERIFY2(plan2.ok(), qPrintable(plan2.error));
+        DeviceSync::Result r2 = DeviceSync::apply(library, plan2);
+        QVERIFY(!r2.ok);
+        QCOMPARE(readAll(target2 + "/" + relMp3 + "/marker.txt"), QByteArray("keep-me"));
+        QVERIFY2(r2.failures.join("; ").contains(relMp3), qPrintable(r2.failures.join("; ")));
+        for (const QString &f : filesUnder(target2))
+            QVERIFY2(!f.contains(".thrum-sync-"), qPrintable(f));
+    }
+
     void devicesAreFound() {
         QTemporaryDir dir;
         QDir().mkpath(dir.filePath("media/PHONE"));

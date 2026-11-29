@@ -5,6 +5,7 @@
 #include "mounts.h"
 #include "ownwrites.h"
 #include "tagreader.h"
+#include "walker.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -255,6 +256,13 @@ void Watcher::stop() {
 void Watcher::addTree(const QString &path, const QString &root) {
     if (m_fd < 0)
         return;
+    if (path != root) {
+        const QString rel = path.startsWith(root == "/" ? "/" : root + '/')
+            ? path.mid(root == "/" ? 1 : root.size() + 1)
+            : QString();
+        if (!rel.isEmpty() && Walker::hasSystemFolderComponent(rel))
+            return;
+    }
     struct stat rootStat {};
     if (stat(QFile::encodeName(root).constData(), &rootStat) != 0)
         return;
@@ -296,6 +304,8 @@ void Watcher::addTree(const QString &path, const QString &root) {
             if (entry->d_name[0] == '.')
                 continue;
             if (entry->d_type != DT_DIR && entry->d_type != DT_UNKNOWN)
+                continue;
+            if (Walker::isSystemFolder(QByteArray(entry->d_name)))
                 continue;
             struct stat st {};
             if (fstatat(fd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISDIR(st.st_mode) ||
@@ -360,6 +370,8 @@ void Watcher::readEvents() {
             }
             const QString name = e->len ? QFile::decodeName(e->name) : QString();
             if (name.isEmpty() || isHidden(name))
+                continue;
+            if ((e->mask & IN_ISDIR) && Walker::isSystemFolder(QByteArray(e->name)))
                 continue;
             const QString path = dir + '/' + name;
             // Thrum's own writes (tags saved, files organised or trashed)

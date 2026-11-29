@@ -857,6 +857,13 @@ ScanResult Scanner::rescanFolders(const QList<FolderScan> &folders) {
         // Outside the library, or on a volume that is offline: nothing to do.
         if (!owner || !volumeRoots.contains(owner->volumeId))
             continue;
+        // Skip recycle bins and other system folders even when targeted directly
+        // as a rescan starting point (Walker only filters children inside a folder).
+        const QString relToRoot = f.path == owner->path
+            ? QString()
+            : f.path.mid(owner->path == "/" ? 1 : owner->path.size() + 1);
+        if (!relToRoot.isEmpty() && Walker::hasSystemFolderComponent(relToRoot))
+            continue;
         // The root itself must be there: an unmounted share must never turn
         // into missing tracks.
         if (!PathProbe::probe(owner->path).online()) {

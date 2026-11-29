@@ -690,6 +690,49 @@ private slots:
         QCOMPARE(Scanner(library, VolumeResolver()).scan({music}).updated, 1);
         QCOMPARE(value(library, "SELECT count(*) FROM albums WHERE art_checked IS NULL").toInt(), 1);
     }
+
+    // Regression [OMAMP-F-002]: Watcher and Scanner::rescanFolders() must skip
+    // recycle bins and system folders just like Walker does.
+    void watcherAndFolderRescanSkipSystemFolders() {
+        QTemporaryDir dir;
+        const QString music = QDir(dir.path()).canonicalPath() + "/music";
+        QVERIFY(put(fixture("plain.flac"), music + "/album/plain.flac"));
+        QVERIFY(put(fixture("plain2.flac"), music + "/$RECYCLE.BIN/S-1-5-21/plain2.flac"));
+        QVERIFY(put(fixture("untagged.mp3"), music + "/System Volume Information/untagged.mp3"));
+        const QString db = dir.filePath("library.db");
+        {
+            Library library(db);
+            QVERIFY(library.open());
+            QCOMPARE(Scanner(library, VolumeResolver()).scan({music}).added, 1);
+        }
+
+        Watcher watcher(db);
+        watcher.setDebounce(80);
+        watcher.setMaxDelay(500);
+        QVERIFY(watcher.start());
+        // Only music and music/album should be watched (not $RECYCLE.BIN or System Volume Information).
+        QCOMPARE(watcher.watchedFolders(), 2);
+
+        QSignalSpy finished(&watcher, &Watcher::rescanFinished);
+        // Creating new recycle/system subdirectories or moving audio into them
+        // must neither add inotify watches nor trigger a rescan.
+        QVERIFY(put(fixture("extras.flac"), music + "/$RECYCLE.BIN/S-1-5-21/extras.flac"));
+        QVERIFY(put(fixture("extras.flac"), music + "/RECYCLER/extras.flac"));
+        QVERIFY(put(fixture("extras.flac"), music + "/.Trash-1000/files/extras.flac"));
+        QTest::qWait(350);
+        QCOMPARE(watcher.watchedFolders(), 2);
+        QCOMPARE(finished.size(), 0);
+        watcher.stop();
+
+        // Direct Scanner::rescanFolders() targeting a recycle bin path must also skip it.
+        Library library(db);
+        QVERIFY(library.open());
+        const ScanResult rescan = Scanner(library, VolumeResolver()).rescanFolders(
+            {{music + "/$RECYCLE.BIN/S-1-5-21", true}, {music + "/$RECYCLE.BIN", true}, {music + "/RECYCLER", true}});
+        QVERIFY(rescan.ok);
+        QCOMPARE(rescan.added, 0);
+        QCOMPARE(value(library, "SELECT count(*) FROM tracks").toInt(), 1);
+    }
 };
 
 int runWatcherTests(int argc, char **argv) {

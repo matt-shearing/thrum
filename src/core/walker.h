@@ -122,6 +122,12 @@ struct WalkOptions {
 // flight hides the latency. On a local disk a few help with a cold cache.
 namespace Walker {
 
+// Folders a disk keeps for itself ($RECYCLE.BIN, RECYCLER, System Volume
+// Information, lost+found, found.000, .Trash-*, $AVG*) that must never be
+// watched or scanned.
+bool isSystemFolder(const QByteArray &name);
+bool hasSystemFolderComponent(const QString &relativePath);
+
 WalkOutput walk(const QByteArray &absolute, const QString &rel, quint64 rootDevice, bool recursive,
                 const WalkOptions &options);
 
