@@ -102,6 +102,7 @@ Panel {
     low: root.green
     high: Commons.Color.accent
     barWidth: 3
+    fadeDuration: Style.duration(240)
   }
 
   Row {
@@ -131,9 +132,9 @@ Panel {
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       text: root.running ? Model.stateGlyph(root.playing, root.stopped) : Model.GLYPH_MUSIC
-      color: !root.running ? Qt.darker(root.barForeground, 1.9)
+      color: !root.running ? Qt.rgba(root.barForeground.r, root.barForeground.g, root.barForeground.b, 0.45)
         : root.playing ? root.green
-        : Qt.darker(root.barForeground, 1.5)
+        : Qt.rgba(root.barForeground.r, root.barForeground.g, root.barForeground.b, 0.65)
       font.family: root.fontFamily
       font.pixelSize: Style.font.body
 
@@ -178,18 +179,18 @@ Panel {
         loops: Animation.Infinite
         onRunningChanged: if (!running) labelText.panOffset = 0
 
-        PauseAnimation { duration: 2600 }
+        PauseAnimation { duration: Style.duration(2600) }
         NumberAnimation {
           target: labelText; property: "panOffset"
           from: 0; to: labelText.overflow
-          duration: Math.max(1600, labelText.overflow * 45)
+          duration: Style.duration(Math.max(1600, labelText.overflow * 45))
           easing.type: Easing.InOutQuad
         }
-        PauseAnimation { duration: 2200 }
+        PauseAnimation { duration: Style.duration(2200) }
         NumberAnimation {
           target: labelText; property: "panOffset"
           from: labelText.overflow; to: 0
-          duration: Math.max(900, labelText.overflow * 20)
+          duration: Style.duration(Math.max(900, labelText.overflow * 20))
           easing.type: Easing.InOutQuad
         }
       }
@@ -202,7 +203,7 @@ Panel {
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       text: Model.clock(root.position)
-      color: root.playing ? root.green : Qt.darker(root.barForeground, 1.5)
+      color: root.playing ? root.green : Qt.rgba(root.barForeground.r, root.barForeground.g, root.barForeground.b, 0.65)
       font.family: root.fontFamily
       font.pixelSize: Style.font.body
       font.features: { "tnum": 1 }
@@ -275,7 +276,7 @@ Panel {
     }
 
     onEntered: if (root.bar && root.service)
-      root.bar.showTooltip(root, Model.tooltip(root.running, root.line, root.service.state))
+      root.bar.showTooltip(root, Model.tooltip(root.running, root.line, root.service.playState))
     onExited: if (root.bar) root.bar.hideTooltip(root)
   }
 
@@ -373,6 +374,7 @@ Panel {
               high: Commons.Color.accent
               barWidth: 5
               edgeFade: 0.12
+              fadeDuration: Style.duration(240)
             }
             color: root.foreground
             font.family: root.fontFamily
@@ -505,7 +507,7 @@ Panel {
                 loops: Animation.Infinite
                 from: Style.space(6)
                 to: Style.space(6) - stripMetrics.advanceWidth - stripGap.advanceWidth
-                duration: Math.max(4000, (stripMetrics.advanceWidth + stripGap.advanceWidth) * 35)
+                duration: Style.duration(Math.max(4000, (stripMetrics.advanceWidth + stripGap.advanceWidth) * 35))
                 onRunningChanged: if (!running) stripText.x = Style.space(6)
               }
             }
@@ -516,6 +518,7 @@ Panel {
       Text {
         width: parent.width
         visible: root.service && !root.hasTrack
+        textFormat: Text.PlainText
         text: "The playlist is empty. Drop files on Thrum, or press O in it to add a folder."
         color: root.dim
         wrapMode: Text.WordWrap
@@ -553,6 +556,7 @@ Panel {
           Text {
             id: elapsedText
             anchors.left: parent.left
+            textFormat: Text.PlainText
             readonly property real at: seekSlider.dragging ? seekSlider.liveValue : root.position
             text: root.showRemaining ? "-" + Model.clock(root.length - at) : Model.clock(at)
             color: root.green
@@ -572,6 +576,7 @@ Panel {
 
           Text {
             anchors.right: parent.right
+            textFormat: Text.PlainText
             text: Model.clock(root.length)
             color: root.dim
             font.features: { "tnum": 1 }
@@ -678,6 +683,7 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(20)
           horizontalAlignment: Text.AlignHCenter
+          textFormat: Text.PlainText
           text: root.service && root.service.volume < 0.01 ? Model.GLYPH_MUTED : Model.GLYPH_VOLUME
           color: root.dim
           font.family: root.fontFamily
@@ -703,6 +709,7 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(34)
           horizontalAlignment: Text.AlignRight
+          textFormat: Text.PlainText
           text: Math.round((volumeSlider.dragging ? volumeSlider.liveValue : (root.service ? root.service.volume : 0)) * 100) + "%"
           color: root.dim
           font.family: root.fontFamily

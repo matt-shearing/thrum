@@ -119,11 +119,14 @@ function clamp01(v) {
   return Math.max(0, Math.min(1, n))
 }
 
-// The cover to show: Thrum sends a file:// URL; other players may send
-// http(s) or an inline picture. Anything else shows the placeholder.
+// The cover to show: Thrum caches artwork locally and sends a file:// URL.
+// Reject remote http(s) URLs so untrusted MPRIS metadata cannot trigger
+// outbound network fetches from inside omarchy-shell.
 function coverSource(url) {
   var s = String(url || "")
-  return /^(file|https?):\/\//.test(s) || s.indexOf("data:image/") === 0 ? s : ""
+  if (s.indexOf("file://") === 0) return s
+  if (s.indexOf("data:image/") === 0) return s
+  return ""
 }
 
 // What the bar and panel show while the cover changes. A new cover replaces

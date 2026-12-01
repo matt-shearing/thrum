@@ -63,12 +63,13 @@ check("tooltips", () => {
   assert.match(M.tooltip(true, "", "stopped"), /nothing in the playlist/);
 });
 
-check("covers: file, web and inline pictures pass", () => {
+check("covers: local file and inline pictures pass", () => {
   assert.equal(M.coverSource("file:///home/u/.cache/thrum/art/ab-600.jpg"), "file:///home/u/.cache/thrum/art/ab-600.jpg");
-  assert.equal(M.coverSource("https://example.org/c.jpg"), "https://example.org/c.jpg");
   assert.equal(M.coverSource("data:image/png;base64,AAAA"), "data:image/png;base64,AAAA");
 });
-check("covers: nothing else does", () => {
+check("covers: remote http(s) and anything else are rejected", () => {
+  assert.equal(M.coverSource("https://example.org/c.jpg"), "");
+  assert.equal(M.coverSource("http://example.org/c.jpg"), "");
   assert.equal(M.coverSource(""), "");
   assert.equal(M.coverSource(undefined), "");
   assert.equal(M.coverSource("/home/u/cover.jpg"), "");

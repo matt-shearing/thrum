@@ -26,6 +26,8 @@ Item {
   property real edgeFade: 0.18
   // Bar width in pixels; the gaps are 0.6 of it, at least one pixel.
   property real barWidth: 3
+  // Fade duration in ms; callers inside the shell pass Style.duration(...).
+  property int fadeDuration: 240
 
   // What is drawn: the levels eased (reduceMotion) and kept while fading out.
   property var shown: []
@@ -37,7 +39,7 @@ Item {
   visible: opacity > 0.001
   Behavior on opacity {
     enabled: !viz.reduceMotion
-    NumberAnimation { duration: 400; easing.type: Easing.InOutQuad }
+    NumberAnimation { duration: viz.fadeDuration; easing.type: Easing.OutCubic }
   }
 
   onLevelsChanged: {

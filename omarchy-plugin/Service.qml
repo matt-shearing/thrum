@@ -25,7 +25,7 @@ Item {
 
   readonly property bool playing: running && player.isPlaying === true
   readonly property bool stopped: running && player.playbackState === MprisPlaybackState.Stopped
-  readonly property string state: Model.stateName(running, playing, stopped)
+  readonly property string playState: Model.stateName(running, playing, stopped)
 
   readonly property string title: running ? String(player.trackTitle || "") : ""
   readonly property string artist: running ? String(player.trackArtist || "") : ""
@@ -92,8 +92,8 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.themeGreen = Model.pickGreen(Model.themeColors(text()))
-    onLoadFailed: root.themeGreen = ""
+    onLoaded: { if (root) root.themeGreen = Model.pickGreen(Model.themeColors(text())) }
+    onLoadFailed: { if (root) root.themeGreen = "" }
   }
 
   // A theme switch swaps the `current/theme` symlink, which a file watch can
@@ -186,8 +186,8 @@ Item {
   Socket {
     id: vizSocket
     path: root.vizPath
-    parser: SplitParser { onRead: data => root.vizRead(data) }
-    onConnectionStateChanged: if (!connected) root.vizReset()
+    parser: SplitParser { onRead: data => { if (!root) return; root.vizRead(data) } }
+    onConnectionStateChanged: { if (!root) return; if (!connected) root.vizReset() }
   }
 
   Timer {
@@ -290,7 +290,7 @@ Item {
     return JSON.stringify({
       running: root.running,
       copies: Model.countThrum(root.players),
-      state: root.state,
+      state: root.playState,
       bus: root.running ? String(root.player.dbusName || "") : "",
       title: root.title,
       artist: root.artist,
